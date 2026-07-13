@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": [
+      "Read(/Users/k.e.l.l.y./nba-fantasy-draft/**)",
+      "Edit(/Users/k.e.l.l.y./nba-fantasy-draft/**)",
+      "Write(/Users/k.e.l.l.y./nba-fantasy-draft/**)",
+      "Bash(npm *)",
+      "Bash(curl *)",
+      "Bash(node *)"
+    ]
+  }
+}

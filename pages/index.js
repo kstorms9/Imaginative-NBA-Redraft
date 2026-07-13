@@ -1,528 +1,3844 @@
-import { useEffect, useState, useRef } from 'react';
-
+import { useEffect, useState, useRef, useCallback } from 'react';
 import Papa from 'papaparse';
+import { getPlayerStats, normalizeName } from '../lib/playerStats';
+import { getHeadshotUrl } from '../lib/playerHeadshots';
+import { getCollegeStats } from '../lib/collegeStats';
+import { downloadShareCard, copyShareCard, generateShareCard } from '../lib/shareCard';
+import { db } from '../lib/firebase';
+import { ref, set, get, onValue, update, push, remove, onDisconnect } from 'firebase/database';
 
-export default function Home() {
-  const [players, setPlayers] = useState([]);
-  const [filteredPlayers, setFilteredPlayers] = useState([]);
-  const [positionFilter, setPositionFilter] = useState('All');
-const [searchTerm, setSearchTerm] = useState('');
-const [myTeam, setMyTeam] = useState([]);
-const [draftTurn, setDraftTurn] = useState(0); // 0 = your turn
-const [isDrafting, setIsDrafting] = useState(false);
-// 30 slots, one per NBA team
-const [aiTeams, setAiTeams] = useState(() =>
-  Array.from({ length: 30 }, () => [])
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+const LINEUP_LABELS = ['G', 'G', 'G/F', 'F', 'C']; // display only
+const LINEUP_SLOTS = ['PG', 'SG', 'SF', 'PF', 'C']; // AI position matching
+
+const TEAM_COLORS = {
+ ATL: '#C8102E', BOS: '#007A33', BKN: '#000000', CHA: '#00788C',
+ CHI: '#CE1141', CLE: '#860038', DAL: '#00538C', DEN: '#FEC524',
+ DET: '#C8102E', GSW: '#FFC72C', HOU: '#CE1141', IND: '#FDBB30',
+ LAC: '#C8102E', LAL: '#552583', MEM: '#5D76A9', MIA: '#98002E',
+ MIL: '#00471B', MIN: '#236192', NOP: '#85714D', NYK: '#F58426',
+ OKC: '#EF3B24', ORL: '#0077C0', PHI: '#ED174C', PHX: '#E56020',
+ POR: '#E03A3E', SAC: '#5A2D81', SAS: '#A5ACAF', TOR: '#CE1141',
+ UTA: '#002B5C', WAS: '#E31837',
+};
+
+const TEAM_NAMES = {
+ ATL: 'Atlanta Hawks', BOS: 'Boston Celtics', BKN: 'Brooklyn Nets',
+ CHA: 'Charlotte Hornets', CHI: 'Chicago Bulls', CLE: 'Cleveland Cavaliers',
+ DAL: 'Dallas Mavericks', DEN: 'Denver Nuggets', DET: 'Detroit Pistons',
+ GSW: 'Golden State Warriors', HOU: 'Houston Rockets', IND: 'Indiana Pacers',
+ LAC: 'Los Angeles Clippers', LAL: 'Los Angeles Lakers', MEM: 'Memphis Grizzlies',
+ MIA: 'Miami Heat', MIL: 'Milwaukee Bucks', MIN: 'Minnesota Timberwolves',
+ NOP: 'New Orleans Pelicans', NYK: 'New York Knicks', OKC: 'Oklahoma City Thunder',
+ ORL: 'Orlando Magic', PHI: 'Philadelphia 76ers', PHX: 'Phoenix Suns',
+ POR: 'Portland Trail Blazers', SAC: 'Sacramento Kings', SAS: 'San Antonio Spurs',
+ TOR: 'Toronto Raptors', UTA: 'Utah Jazz', WAS: 'Washington Wizards',
+};
+
+const TEAM_TITLES = {
+  BOS: 18, LAL: 17, GSW: 7, CHI: 6, SAS: 5, PHI: 3, DET: 3, MIA: 3,
+  NYK: 2, HOU: 2, MIL: 2, ATL: 1, BAL: 1, CLE: 1, DAL: 1, DEN: 1,
+  POR: 1, SAC: 1, TOR: 1, WAS: 1,
+};
+
+// ESPN CDN logo URLs
+const TEAM_LOGO_ABBR = {
+ ATL: 'atl', BOS: 'bos', BKN: 'bkn', CHA: 'cha', CHI: 'chi', CLE: 'cle',
+ DAL: 'dal', DEN: 'den', DET: 'det', GSW: 'gs', HOU: 'hou', IND: 'ind',
+ LAC: 'lac', LAL: 'lal', MEM: 'mem', MIA: 'mia', MIL: 'mil', MIN: 'min',
+ NOP: 'no', NYK: 'ny', OKC: 'okc', ORL: 'orl', PHI: 'phi', PHX: 'phx',
+ POR: 'por', SAC: 'sac', SAS: 'sa', TOR: 'tor', UTA: 'utah', WAS: 'wsh',
+};
+
+const LOGO_OVERRIDES = {
+  HOU: 'https://cdn.nba.com/logos/nba/1610612745/primary/L/logo.svg',
+};
+const teamLogo = (abbr) =>
+  LOGO_OVERRIDES[abbr] || `https://a.espncdn.com/i/teamlogos/nba/500/${TEAM_LOGO_ABBR[abbr]}.png`;
+
+const TENDENCY_BOOSTS = {
+ 'guard-heavy': ['PG', 'SG'],
+ 'wing-heavy': ['SF', 'SG'],
+ 'big-heavy': ['PF', 'C'],
+ 'balanced': [],
+};
+
+// ── Stat derivation ──────────────────────────────────────────────────────────
+// Maps archetype keywords → stat profile weights: [pts, reb, ast, stl, blk]
+const ARCHETYPE_PROFILE = (arch = '') => {
+ const a = arch.toLowerCase();
+ if (a.includes('scoring machine') || a.includes('bucket getter') || a.includes('scorer'))
+ return [1.25, 0.7, 0.8, 0.9, 0.6];
+ if (a.includes('playmaker') || a.includes('offensive initiator') || a.includes('shot-creator'))
+ return [1.0, 0.7, 1.4, 1.0, 0.5];
+ if (a.includes('slasher') || a.includes('finesse finisher'))
+ return [1.1, 0.85, 0.9, 1.0, 0.7];
+ if (a.includes('shooter') || a.includes('sharpshoot') || a.includes('catch and shoot'))
+ return [1.15, 0.6, 0.7, 0.8, 0.5];
+ if (a.includes('paint protector') || a.includes('defensive anchor') || a.includes('rim protector'))
+ return [0.85, 1.4, 0.5, 0.8, 1.6];
+ if (a.includes('glass') || a.includes('rebounder'))
+ return [0.85, 1.6, 0.6, 0.8, 1.0];
+ if (a.includes('big') || a.includes('post') || a.includes('interior'))
+ return [0.95, 1.3, 0.7, 0.7, 1.1];
+ if (a.includes('lockdown') || a.includes('defender') || a.includes('perimeter lock'))
+ return [0.95, 0.9, 0.8, 1.3, 0.9];
+ if (a.includes('all-around') || a.includes('star') || a.includes('unicorn'))
+ return [1.1, 1.0, 1.0, 1.0, 1.0];
+ if (a.includes('playmaking') || a.includes('facilitator'))
+ return [0.9, 1.0, 1.3, 0.9, 0.8];
+ if (a.includes('hustle') || a.includes('glue') || a.includes('veteran'))
+ return [0.85, 1.0, 0.9, 1.0, 0.7];
+ return [1.0, 1.0, 1.0, 1.0, 1.0]; // default
+};
+
+// Archetype-based estimate (used as fallback and for blending small samples)
+const archetypeStats = (player) => {
+ const ovr = Number(player.Overall) || 75;
+ const [pw, rw, aw, sw, bw] = ARCHETYPE_PROFILE(player.Archetype);
+ const base = (ovr - 70) * 0.92;
+ return {
+ pts: Math.max(4, +(base * pw * 1.05).toFixed(1)),
+ reb: Math.max(1.5, +(base * rw * 0.52).toFixed(1)),
+ ast: Math.max(0.5, +(base * aw * 0.40).toFixed(1)),
+ stl: Math.max(0.3, +(base * sw * 0.10).toFixed(1)),
+ blk: Math.max(0.2, +(base * bw * 0.10).toFixed(1)),
+ };
+};
+
+// Derive realistic per-game stats — real stats first, archetype fallback.
+// For players with < 20 games played, blend real stats with archetype estimate
+// so tiny sample sizes don't distort cards or win simulation.
+// Manual stat-line overrides. Two uses: (1) projected lines for hyped 2026
+// rookies who have no real NBA stats yet, so their simmed numbers look right;
+// (2) light adjustments to a couple of stars whose real lines make them too
+// dominant in the sim. These are BASE lines — _simStats still adds variance.
+const _statNorm = (n) => (n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\.?\b/g, '').replace(/[^a-z ]/g, ' ').replace(/ +/g, ' ').trim();
+const STAT_OVERRIDES = {
+ // Rookies
+ 'AJ Dybantsa':        { pts: 17.8, reb: 5.6, ast: 3.4, stl: 1.2, blk: 0.7 },
+ 'Darryn Peterson':    { pts: 17.2, reb: 4.1, ast: 4.6, stl: 1.4, blk: 0.4 },
+ 'Cameron Boozer':     { pts: 15.8, reb: 8.6, ast: 2.6, stl: 1.0, blk: 1.0 },
+ 'Darius Acuff Jr.':   { pts: 14.6, reb: 3.3, ast: 5.1, stl: 1.3, blk: 0.2 },
+ 'Caleb Wilson':       { pts: 12.8, reb: 7.2, ast: 2.3, stl: 1.0, blk: 1.3 },
+ 'Yaxel Lendeborg':    { pts: 11.4, reb: 7.6, ast: 2.9, stl: 1.2, blk: 1.1 },
+ 'Keaton Wagler':      { pts: 10.8, reb: 3.6, ast: 3.1, stl: 1.0, blk: 0.3 },
+ 'Aday Mara':          { pts: 9.6, reb: 7.8, ast: 1.9, stl: 0.5, blk: 1.9 },
+ // Star adjustments — reined in so they don't run away with the sim
+ 'Luka Doncic':        { pts: 29.5, reb: 7.7, ast: 8.3, stl: 1.5, blk: 0.5 },
+ 'Nikola Jokic':       { pts: 25.5, reb: 11.5, ast: 9.0, stl: 1.3, blk: 0.7 },
+};
+const _statOverrideMap = new Map(Object.entries(STAT_OVERRIDES).map(([k, v]) => [_statNorm(k), v]));
+
+const deriveStats = (player) => {
+ if (!player) return null;
+ const rp = _statOverrideMap.get(_statNorm(player.Name));
+ if (rp) return rp;
+ const real = getPlayerStats(player.Name);
+ const arch = archetypeStats(player); // OVR + archetype based expectation
+ if (!real) return arch;
+
+ const games = real.games ?? 82;
+ if (games < 20) {
+ // Small sample: weight real stats by games/20, archetype for the rest
+ const w = games / 20; // 0 → all archetype, 1 → all real
+ const blend = (r, a) => +((r * w + a * (1 - w)).toFixed(1));
+ return {
+ pts: blend(real.pts, arch.pts),
+ reb: blend(real.reb, arch.reb),
+ ast: blend(real.ast, arch.ast),
+ stl: blend(real.stl, arch.stl),
+ blk: blend(real.blk, arch.blk),
+ };
+ }
+
+ // Established players: lift SCORING toward their OVR-based potential so a role
+ // player buried on a loaded team (low real usage, solid rating) produces like a
+ // featured fantasy player. The boost is usage-aware — big for low scorers who'd
+ // get a bigger role, negligible for guys already carrying the load, so stars
+ // keep their real lines. Rebounds/steals/blocks are position-intrinsic (a
+ // guard's low boards are real, not suppressed), so those stay at real values.
+ const liftPts = (r, a) => {
+   if (a <= r) return r; // already scoring at/above potential — leave it
+   const usageRoom = Math.max(0.12, Math.min(0.65, 1 - r / 26)); // low scorers get more
+   return +((r + (a - r) * usageRoom).toFixed(1));
+ };
+ return {
+ pts: liftPts(real.pts, arch.pts),
+ reb: real.reb,
+ ast: +((real.ast * 0.75 + arch.ast * 0.25).toFixed(1)), // some of assists is opportunity
+ stl: real.stl,
+ blk: real.blk,
+ };
+};
+
+// Simulated season stats — display-only, doesn't affect sim logic.
+// Uses a seeded hash so the same player always gets the same multipliers.
+const _nameHash = (name) => name.split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) & 0xfffffff, 0);
+const _srand = (seed, offset = 0) => {
+ const x = Math.sin(seed + offset * 127.1) * 43758.5453;
+ return x - Math.floor(x); // 0–1
+};
+
+const _simStats = (player, role = 'starter', context = 'regular', salt = 0) => {
+ // role: 'star' | 'starter' | 'bench'
+ // context: 'regular' | 'playoffs' | 'finals'
+ // salt: per-simulation random integer so stats vary across sims
+ const base = deriveStats(player);
+ if (!base) return null;
+ // Mix player name + context + per-sim salt so same player varies each sim
+ const seed = _nameHash((player?.Name || '') + context + String(salt));
+
+ const rand = (offset, lo, hi) => lo + _srand(seed, offset) * (hi - lo);
+
+ // Playoffs/finals: small shift in either direction — stars are more likely to
+ // elevate, but some guys quietly decline or share the ball more
+ const ctxPtBoost  = context === 'finals' ? 0.05 : context === 'playoffs' ? 0.02 : 0;
+ const ctxRbBoost  = context === 'finals' ? 0.03 : context === 'playoffs' ? 0.01 : 0;
+ const ctxAstBoost = context === 'finals' ? 0.03 : context === 'playoffs' ? 0.01 : 0;
+
+ // Ranges are centered just BELOW 1.0 so stats can dip — not every sim is a career year.
+ // Stars range: ~88–112% of base (can have down year or up year)
+ // Starters: ~80–108%, bench: ~72–102%
+ const [ptLo, ptHi] = role === 'star'    ? [0.88 + ctxPtBoost,        1.12 + ctxPtBoost]
+ : role === 'starter' ? [0.78 + ctxPtBoost * 0.5, 1.08 + ctxPtBoost * 0.5]
+ : [0.72, 1.02];
+ const [rbLo, rbHi] = role === 'star'    ? [0.86 + ctxRbBoost,        1.10 + ctxRbBoost]
+ : role === 'starter' ? [0.76 + ctxRbBoost * 0.5, 1.10 + ctxRbBoost * 0.5]
+ : [0.70, 1.05];
+ const [astLo, astHi] = role === 'star'    ? [0.85 + ctxAstBoost,        1.10 + ctxAstBoost]
+ : role === 'starter' ? [0.75 + ctxAstBoost * 0.5, 1.08 + ctxAstBoost * 0.5]
+ : [0.70, 1.05];
+
+ const pts = Math.min(38, Math.max(2.0, +(base.pts * rand(1, ptLo, ptHi)).toFixed(1)));
+ const reb = Math.min(15, Math.max(0.8, +(base.reb * rand(2, rbLo, rbHi)).toFixed(1)));
+ const ast = Math.min(12, Math.max(0.4, +(base.ast * rand(3, astLo, astHi)).toFixed(1)));
+ return { pts, reb, ast };
+};
+
+// Team power rating from derived stats (offense + defense blend)
+const teamPowerRating = (roster) => {
+ if (!roster || roster.length === 0) return 0;
+ let offScore = 0, defScore = 0;
+ roster.forEach((p) => {
+ const s = deriveStats(p);
+ if (!s) return;
+ offScore += s.pts * 1.0 + s.ast * 1.5;
+ defScore += s.reb * 0.8 + s.stl * 2.5 + s.blk * 2.0;
+ });
+ // blend: offense matters more but defense counts
+ return offScore * 0.65 + defScore * 0.35;
+};
+
+// Convert a power rating into a per-game win probability against a league-average team
+// Power ratings typically range ~60–140; league average ~100
+// logistic curve: pct = 1 / (1 + e^(-(rating - avg) / scale))
+const ratingToWinPct = (rating, leagueAvg, scale = 18) =>
+ 1 / (1 + Math.exp(-(rating - leagueAvg) / scale));
+
+// Simulate a full 82-game season for each team.
+// Each team plays ~2.73 games vs every other team (82 / 29 ≈ 2.83).
+// Instead of simulating every matchup (expensive), we derive each team's
+// expected win% from their rating vs the league average, then draw actual
+// wins from a binomial-like distribution with realistic variance.
+const simulateWins = (allRosters, salt = 0) => {
+ // Seeded per-team RNG so the same rosters + salt always produce the same
+ // season. This lets every multiplayer client compute identical standings.
+ const rnd = (abbr, offset) => _srand(_nameHash(abbr + 'season' + String(salt)), offset);
+ // Step 1: score each team (power rating + small season-long noise)
+ const scored = allRosters.map(({ abbr, roster }) => ({
+ abbr,
+ rating: teamPowerRating(roster) + (rnd(abbr, 1) - 0.5) * 14,
+ }));
+
+ const avgRating = scored.reduce((s, t) => s + t.rating, 0) / scored.length;
+
+ // Step 2: per-team win% from rating, then simulate 82 games with variance
+ const results = scored.map(({ abbr, rating }) => {
+ const winPct = ratingToWinPct(rating, avgRating);
+ // Add game-to-game variance: draw from normal-ish distribution
+ // Use Box-Muller to get Gaussian noise, σ ≈ 3.5 wins (realistic season variance)
+ const u1 = rnd(abbr, 2), u2 = rnd(abbr, 3);
+ const gauss = Math.sqrt(-2 * Math.log(u1 + 1e-10)) * Math.cos(2 * Math.PI * u2);
+ const wins = Math.min(73, Math.max(15, Math.round(winPct * 82 + gauss * 3.5)));
+ return { abbr, rating, wins };
+ });
+
+ // Step 3: renormalize total wins to exactly 1230 (league-wide constraint)
+ // Scale proportionally so the relative ordering is preserved
+ const totalWins = results.reduce((s, t) => s + t.wins, 0);
+ const scale = 1230 / totalWins;
+ results.forEach(t => { t.wins = Math.round(t.wins * scale); });
+ // Fix rounding drift
+ let drift = results.reduce((s, t) => s + t.wins, 0) - 1230;
+ results.sort((a, b) => a.wins - b.wins);
+ for (let i = 0; drift !== 0; i++, drift += drift > 0 ? -1 : 1) {
+ results[i % results.length].wins += drift > 0 ? -1 : 1;
+ }
+
+ return results;
+};
+
+// Playoff momentum: each team gets a ±10% rating modifier when entering playoffs
+// Represents hot/cold streaks, injuries, match-up advantages, etc.
+const generatePlayoffMomentum = (abbrs, salt = 0) => {
+ const m = {};
+ abbrs.forEach(abbr => { m[abbr] = 1 + (_srand(_nameHash(abbr + 'momentum' + String(salt)), 0) - 0.5) * 0.20; });
+ return m;
+};
+
+// ── Team narrative generator ──────────────────────────────────────────────────
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// Player-specific flavor — things a real fan would say
+const PLAYER_FLAVOR = {
+ 'Stephen Curry': ['shot the lights out from everywhere — including some spots that have no business being on a basketball court', 'reminded everyone why he\'s the greatest shooter to ever lace \'em up', 'made it rain from logo distance like it was warm-ups'],
+ 'LeBron James': ['proved Father Time is still scared of him', 'did his thing at 40 like it was nothing — and everyone just kind of accepted it at this point', 'carried the offense and still found time to make everyone around him better'],
+ 'Nikola Jokić': ['casually racked up triple-doubles like they were layups', 'made everyone on the floor look smarter just by being out there', 'tortured defenses with passing angles nobody else even sees'],
+ 'Luka Dončić': ['cooked defenders with that step-back like it was pre-installed in him', 'ran the offense from the moment he touched the ball — no one could take it from him', 'was a walking 30-8-8 and somehow made it look boring'],
+ 'Giannis Antetokounmpo': ['ran through defenses like they were traffic cones', 'was unstoppable in the paint — and everyone knew it, and it still didn\'t matter', 'put up video game numbers and somehow got better as the season went on'],
+ 'Joel Embiid': ['was a nightmare matchup every single night he suited up', 'dominated the paint on both ends and reminded people why he\'s a problem', 'when healthy, there\'s no one better in the post — and he was healthy'],
+ 'Jayson Tatum': ['took over when it mattered and carried the load like a true number one', 'was money in the clutch — defenses keyed on him and he didn\'t care', 'had that quiet assassin thing going; you\'d look up and he already had 30'],
+ 'Kevin Durant': ['was automatic — mid-range, three, floater, didn\'t matter', 'reminded everyone that at 7 feet with guard skills, there\'s no fair answer', 'scored whenever he wanted and kept it at a polite level'],
+ 'Anthony Davis': ['locked down the paint and was the best two-way big on the floor', 'when he was engaged on both ends, this team was genuinely scary', 'dominated the glass and protected the rim like the old days'],
+ 'Ja Morant': ['turned every possession into a highlight waiting to happen', 'attacked the rim with a recklessness that made opposing coaches sweat', 'was electric — the kind of player that sells jerseys even when you\'re losing'],
+ 'Trae Young': ['shot from half-court and argued it was a reasonable attempt', 'ran the pick-and-roll as well as anyone in the league and absolutely knew it', 'piled up assists and kept defenses guessing all season long'],
+ 'Anthony Edwards': ['had the swagger of someone who never lost a one-on-one in his life', 'was an absolute force of will on the offensive end', 'dunked on three guys, talked about it, and then did it again next possession'],
+ 'Shai Gilgeous-Alexander': ['was silky smooth from start to finish — no wasted motion, all production', 'got to his spots and nobody could stop it, which seems unfair', 'quietly dropped 30 on any defense that didn\'t take him seriously'],
+ 'Victor Wembanyama': ['blocked shots from angles that shouldn\'t exist at his wingspan', 'looked like the future of the position — scratch that, looked like the future of basketball', 'was a one-man defensive scheme and a legitimate offensive threat'],
+ 'Damian Lillard': ['hit late-clock threes that should\'ve been fouls but weren\'t, and he knew it', 'was automatic from deep and made the fourth quarter his personal theater', 'carried the offensive load and came up big when the lights were brightest'],
+ 'Devin Booker': ['was a scorer first and everything else second — and that was enough', 'had that Kobe energy in the mid-range that you just can\'t teach', 'went for it every night and more often than not, got it'],
+ 'Kawhi Leonard': ['played killer defense and still averaged 28 — make it make sense', 'made the right play every possession like he\'d already seen how it ended', 'was stone cold on both ends; the most efficient two-way wing in the game'],
+ 'Klay Thompson': ['caught fire and turned the crowd into a volcano on multiple occasions', 'stood in the corner and made teams pay every single time they forgot about him', 'scored 30 in a quarter on someone and didn\'t even change his facial expression'],
+ 'Draymond Green': ['was the connective tissue that made everyone else better — and louder', 'defended every position, screamed about it, and somehow it worked', 'didn\'t score much but the team went sideways every time he sat down'],
+ 'Russell Westbrook': ['attacked the rim like the basket owed him money', 'was a walking triple-double threat every night he stepped on the floor', 'brought the energy that woke up a sleepy team when they needed it most'],
+ 'James Harden': ['got to the line so often it felt personal', 'ran the pick-and-roll and made defenses look foolish with his court vision', 'was a walking encyclopedia of offensive creation'],
+ 'Michael Porter Jr.': ['brought in fans with that smooth shooting stroke from deep', 'was a forgotten man until suddenly he was dropping 25 on someone', 'stretched the floor and hit the big shot when you least expected it'],
+ 'Karl-Anthony Towns': ['stretched the defense out to the three-point line with a big who could really shoot it', 'was a mismatch problem on offense that smaller bigs couldn\'t contain', 'put up numbers that made you question why he\'s not talked about more'],
+ 'Rudy Gobert': ['made the paint a no-fly zone and wrecked opposing offenses without touching the scorer', 'was the anchor that made everyone else defend with confidence', 'grabbed every rebound in a three-foot radius and made it look like a habit'],
+ 'Bam Adebayo': ['guarded every position and made it look like homework', 'was a Swiss army knife in the best way — playmaking big who could do everything', 'held the defense together every night he stepped on the floor'],
+};
+
+// Archetype-driven flavor. Each keyword group holds short, joinable CLAUSES
+// describing one facet of a player's game. A player's archetype usually hits
+// multiple groups, and the blurb combines one or two clauses from different
+// groups — so the number of possible blurbs is combinatorial and two players
+// with the same archetype rarely read the same. Never restates the box score.
+const ARCHETYPE_FLAVOR = [
+ [['scoring machine','bucket getter','microwave','heat check','buckets','slippery scorer','respected bucket'], [
+   'could fill it up in a hurry', 'was instant offense off the bench', 'got hot and buried teams',
+   'was a walking bucket', 'scored in bunches', 'got a bucket whenever they needed one',
+   'caught fire in a heartbeat', 'made scoring look effortless', 'was a nightmare to keep off the scoreboard',
+   'could go on a personal run at any moment', 'poured it in from all over',
+ ]],
+ [['scorer'], [
+   'carried the scoring load', 'led the team in scoring', 'was the first option', 'got his every night',
+   'shouldered the offense', 'was the guy defenses keyed on', 'set the offensive tone', 'was good for a big number nightly',
+ ]],
+ [['sharpshoot','catch and shoot','deep-range','sharpshooting','off-ball two','catch and shoot ace'], [
+   'was money from deep', 'buried the open look every time', 'was automatic from the corner', 'stroked it from way outside',
+   'punished any help defense', 'shot the lights out', 'was a knockdown threat off the catch', 'made them pay for sagging off',
+ ]],
+ [['shooter','stretch wing'], [
+   'stretched the floor', 'kept defenses honest from three', 'knocked down open threes', 'punished any sag',
+   'spaced things out for the drivers', 'made teams chase him around screens', 'was a threat every time he spotted up',
+ ]],
+ [['mid-range','maestro'], [
+   'lived in the mid-range', 'had that old-school pull-up', 'got to his spots inside the arc',
+   'was deadly from the elbows', 'made the mid-post his home', 'rose up over anyone from fifteen feet',
+ ]],
+ [['lockdown','perimeter lock','defensive menace','3-and-d','3 and d','perimeter playmaker','perimeter'], [
+   'took the toughest perimeter matchup', 'hounded ball-handlers', 'was a pest on the ball', 'erased the other team\'s best guard',
+   'blanketed the opposing star', 'picked up full court', 'made scorers work for everything', 'turned stops into transition',
+ ]],
+ [['rim protect','shot-block','shot blocker','paint protect','defensive anchor','intimidat','anchor'], [
+   'protected the rim', 'walled off the paint', 'swatted shots at the rim', 'anchored the defense',
+   'changed every shot at the basket', 'made the paint a no-fly zone', 'discouraged drives all game', 'cleaned up on the back line',
+ ]],
+ [['defender','defensive','menace','2-way','two-way','2 way'], [
+   'competed on both ends', 'made life hard on defense', 'guarded multiple positions', 'took on the tough assignment',
+   'brought it defensively every night', 'was switchable across positions', 'did the dirty work', 'never gave an easy bucket',
+ ]],
+ [['slash','finesse finisher','downhill','mid-range slasher'], [
+   'got downhill and finished', 'lived in the paint attacking closeouts', 'put constant pressure on the rim',
+   'beat his man off the bounce', 'drew fouls attacking the basket', 'finished through contact', 'kept the defense on its heels',
+ ]],
+ [['playmak','initiator','facilitator','point forward','creator','shot-creator','post playmak','post-playmak'], [
+   'ran the offense', 'found the open man', 'broke down the defense off the dribble', 'set the table for everyone',
+   'controlled the tempo', 'made the right read', 'threaded passes into tight windows', 'kept everyone involved',
+   'orchestrated the offense', 'created easy looks for teammates', 'made the game simple for the guys around him',
+ ]],
+ [['glass','rebounder','clean','glass-clean'], [
+   'crashed the glass', 'owned the boards', 'turned misses into second chances', 'cleaned up on the glass',
+   'chased down every rebound', 'gave the team extra possessions', 'boxed out and finished the play',
+ ]],
+ [['paint beast','interior','post','back-to-basket','bull-dozer','physical big','big man','athletic big','high-rising big','paint'], [
+   'went to work on the block', 'overpowered smaller defenders inside', 'dominated the paint', 'finished everything at the rim',
+   'bullied his way to the basket', 'scored over either shoulder in the post', 'was a load to handle inside',
+ ]],
+ [['unicorn','stretch four','stretch five','stretch center','stretch big','small-ball big','stretch'], [
+   'stretched the floor as a big', 'pulled bigs out of the paint', 'was a matchup nightmare with that size and range',
+   'shot it like a guard at his height', 'made opposing centers guard the perimeter',
+ ]],
+ // Vertical athletes / lob finishers — only guys who actually play above the rim
+ [['lob threat','high-rising big','lob','high-flying','athletic big','high-rising wing'], [
+   'played above the rim', 'finished every lob', 'was a threat rolling to the rim',
+   'threw down everything at the rim', 'ran the floor and finished', 'caught lobs in traffic',
+ ]],
+ // Effort / motor guys — energy and hustle, not necessarily athleticism
+ [['hustle','high-energy','glue guy'], [
+   'brought relentless energy', 'dove on the floor for every loose ball', 'outworked everyone on the floor',
+   'did all the little things', 'brought it on every possession', 'set the tone with his motor',
+   'was a spark plug', 'made the hustle plays that win games', 'never took a possession off',
+ ]],
+ [['veteran','glue','trusted','young veteran'], [
+   'steadied the group', 'did the little things', 'made winning plays', 'held the rotation together',
+   'brought poise to the lineup', 'set the tone with his professionalism', 'was the connector on both ends',
+ ]],
+ [['electric','intimidating guard','high-rising guard','high-energy guard','electric guard'], [
+   'was electric with the ball', 'had defenders on skates in transition', 'played with a live wire\'s energy',
+   'brought the crowd out of their seats', 'pushed the pace every chance he got',
+ ]],
+ [['prospect','rising','young','rising star'], [
+   'flashed real potential', 'took a leap this year', 'looked the part of a future star',
+   'showed flashes of stardom', 'grew up fast this season', 'played beyond his years',
+ ]],
+ [['all-around','well-rounded','unicorn','star','stud','point forward'], [
+   'impacted the game everywhere', 'did a little of everything', 'filled the box score', 'affected winning in every phase',
+   'was a problem on both ends', 'showed up in every column', 'tilted games without needing shots',
+ ]],
+];
+
+const FLAVOR_GENERAL = ['was steady all year', 'played his role', 'did his job every night', 'gave the team quality minutes', 'was a dependable piece', 'brought consistency to the group'];
+
+// Build a qualitative blurb clause for a PLAYER from their archetype. Picks a
+// primary clause, then usually a secondary — from a different facet when the
+// archetype spans several, otherwise a different clause of the SAME facet — so
+// even a pure playmaker like Cunningham gets varied two-clause combos. Seeded by
+// name+salt (varies per player & season) and rotated by ctx (different per card).
+const _flavorCtxOffset = { season: 1, mvp: 2, summary: 3, playoffs: 4 };
+const getPlayerFlavor = (player, salt = 0, s = null, ctx = '') => {
+ const name = typeof player === 'string' ? player : (player?.Name || '');
+ const arch = (typeof player === 'string' ? '' : (player?.Archetype || '')).toLowerCase();
+ let groups = ARCHETYPE_FLAVOR.filter(([keys]) => keys.some(k => arch.includes(k))).map(([, lines]) => lines);
+ if (!groups.length) groups = [FLAVOR_GENERAL];
+ const seed = _nameHash(name + 'flavor' + String(salt));
+ const rot = _flavorCtxOffset[ctx] || 0;
+ const at = (arr, o) => arr[(Math.floor(_srand(seed, o) * arr.length) + rot) % arr.length];
+ // primary clause
+ const g1 = groups[Math.floor(_srand(seed, 1) * groups.length)];
+ const c1 = at(g1, 2);
+ // secondary ~65%: prefer a different facet; fall back to another clause in g1
+ if (_srand(seed, 5 + rot) < 0.65) {
+   const others = groups.filter(g => g !== g1);
+   const g2 = others.length ? others[Math.floor(_srand(seed, 6 + rot) * others.length)] : g1;
+   const alts = g2.filter(c => c !== c1);
+   if (alts.length) return `${c1} and ${at(alts, 8)}`;
+ }
+ return c1;
+};
+
+const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simStatsFn = _simStats, salt = 0) => {
+  const roster = lineup.filter(Boolean);
+  if (roster.length === 0) return '';
+
+  const sorted  = [...roster].sort((a, b) => b.Overall - a.Overall);
+  const star     = sorted[0];
+  const second   = sorted[1];
+  const starS    = simStatsFn(star, 'star') || {};
+  const secondS  = second ? simStatsFn(second, 'starter') : null;
+  const losses   = 82 - wins;
+  const starOvr  = star.Overall || 80;
+  const hasCoStar = second && (starOvr - second.Overall) < 8;
+  const inPlayoffs = confSeed > 0 && confSeed <= 8;
+  const ordinal    = ['','1st','2nd','3rd','4th','5th','6th','7th','8th'][confSeed] || `${confSeed}th`;
+
+  // Include salt so text varies across sims even with the same lineup + wins
+  const seed  = _nameHash(star.Name + String(wins * 17 + finish * 31 + salt * 7));
+  const sp    = (arr, off = 0) => arr[Math.floor(_srand(seed, off) * arr.length)];
+
+  const starFlavor = getPlayerFlavor(star, salt, starS, 'summary');
+
+  const sn  = star.Name.split(' ')[1] || star.Name;
+  const sn2 = second ? (second.Name.split(' ')[1] || second.Name) : null;
+  const pts = starS.pts, reb = starS.reb, ast = starS.ast;
+
+  if (inPlayoffs && confSeed <= 2) {
+    const line1 = starFlavor
+      ? sp([
+          `${star.Name} ${starFlavor}, and ${teamName} rode that all the way to the ${ordinal} seed.`,
+          `${teamName} had the ${ordinal}-best record in the conference. ${star.Name} ${starFlavor}.`,
+          `All season, ${sn} ${starFlavor}. ${wins} wins doesn't happen by accident.`,
+          `${sn} ${starFlavor}. ${teamName} built a ${wins}-win season around that.`,
+          `The ${ordinal} seed. ${wins} wins. ${sn} ${starFlavor} from start to finish.`,
+        ], 1)
+      : sp([
+          `${star.Name} averaged ${pts} points, ${reb} rebounds, and ${ast} assists. ${teamName} won ${wins} games. Hard to argue with that.`,
+          `${wins} wins and the ${ordinal} seed. ${sn} was the best player on one of the best teams in the conference.`,
+          `${teamName} finished ${wins}-${losses} with ${sn} putting up ${pts} a night. That's not a coincidence.`,
+          `${sn} gave them everything — ${pts} points, ${reb} boards, ${ast} assists. ${wins}-${losses} is what that looks like.`,
+          `The ${ordinal} seed. ${wins} wins. ${sn} was locked in all season and didn't let up.`,
+          `${pts}/${reb}/${ast} from ${sn} every night. ${teamName} made it look easy on the way to ${wins} wins.`,
+        ], 1);
+    const line2 = hasCoStar && second
+      ? sp([
+          `${sn2} was a legitimate second option, and that kind of depth is hard to deal with in the playoffs.`,
+          `With ${sn2} alongside ${sn}, this team has two guys who can take over a game. That's dangerous come playoff time.`,
+          `${second.Name} averaged ${secondS?.pts} a night. Two real scorers heading into the postseason is a problem for everyone else.`,
+          `The supporting cast held up all year. ${sn2} was legitimate, and the rest filled their roles.`,
+          `${sn2} coming off the bench — or starting — as a secondary option makes this team hard to game-plan for.`,
+        ], 2)
+      : sp([
+          `Home-court advantage throughout the playoffs. The bracket sets up well.`,
+          `As the ${ordinal} seed, they control their own destiny. This team has real championship potential.`,
+          `${wins}-${losses} earns every advantage. Nobody is lining up to face them in the first round.`,
+          `This is a legitimate title contender. The ${ordinal} seed isn't luck — it's the result of a great season.`,
+          `Home games in every round. Few teams in the playoffs are coming in better positioned.`,
+          `The ${ordinal} seed means they can be themselves all postseason. That matters more than people think.`,
+        ], 2);
+    return `${line1} ${line2}`;
+  }
+
+  if (inPlayoffs && confSeed <= 5) {
+    const line1 = starFlavor
+      ? sp([
+          `${star.Name} ${starFlavor}, and ${teamName} finished ${wins}-${losses} off the back of it.`,
+          `${teamName} earned the ${ordinal} seed. ${sn} ${starFlavor}.`,
+          `${sn} ${starFlavor} all year. A ${wins}-win season and a playoff spot to show for it.`,
+          `The ${ordinal} seed. ${wins} wins. A lot of that came from ${sn}, who ${starFlavor}.`,
+          `${wins}-${losses} and a playoff berth. ${sn} ${starFlavor}, and it showed up in the standings.`,
+        ], 1)
+      : sp([
+          `${wins}-${losses} and the ${ordinal} seed. ${sn} averaged ${pts} points and was the engine all year.`,
+          `${star.Name} put up ${pts} points, ${reb} rebounds, and ${ast} assists a night. ${teamName} won ${wins} games. That's the formula.`,
+          `${sn} was the best player on a playoff team. ${wins} wins, ${ordinal} seed — they earned it.`,
+          `${teamName} built around ${sn} and finished ${wins}-${losses}. It worked exactly as planned.`,
+          `${wins} wins. ${sn} led the team in every important category and kept them in the fight all year.`,
+          `${pts}/${reb}/${ast} from ${sn} on most nights. The ${ordinal} seed feels right.`,
+        ], 1);
+    const line2 = sp([
+      `The first round is absolutely winnable. After that, it comes down to matchups.`,
+      `They're not the favorite against anyone, but they're not a pushover either.`,
+      `If ${sn} is locked in, this team can beat anyone in a seven-game series.`,
+      `Nobody wants to see them in the first round. There's genuine upside here.`,
+      `Seven games levels the playing field. This team knows how to compete.`,
+      `They have enough to make a real run. Staying healthy is the only question.`,
+      `The ${ordinal} seed is a tough draw, but ${sn} makes every series interesting.`,
+      `They've shown all year they can beat good teams. The playoffs won't be any different.`,
+    ], 2);
+    return `${line1} ${line2}`;
+  }
+
+  if (inPlayoffs) {
+    const line1 = sp([
+      `${wins}-${losses} and the ${ordinal} seed. They're in the playoffs — that's all that matters right now.`,
+      `${teamName} scraped into the postseason at ${wins}-${losses}. The ${ordinal} seed isn't ideal, but it's a spot.`,
+      `${wins} wins was enough to sneak in as the ${ordinal} seed. It wasn't a pretty regular season.`,
+      `${ordinal} seed. ${wins}-${losses}. ${sn} kept this team afloat long enough to qualify.`,
+      `They got in. ${wins} wins, ${ordinal} seed. Nobody is expecting much from them, which might be exactly the point.`,
+      `${wins}-${losses} doesn't scare anyone, but they're in. The ${ordinal} seed means a tough draw, though.`,
+      `${teamName} did just enough — ${wins} wins, ${ordinal} seed. The playoffs are a different story.`,
+    ], 1);
+    const line2 = starFlavor
+      ? sp([
+          `They'll need ${sn} to play like he has all year. He ${starFlavor}, so there's reason to believe.`,
+          `If ${sn} gets hot, this team is dangerous. He ${starFlavor} all season.`,
+          `Upsets happen every year. ${sn} ${starFlavor}, and that gives them a chance.`,
+          `${sn} ${starFlavor}. If that carries into the playoffs, watch out.`,
+        ], 2)
+      : sp([
+          `Stranger things have happened. They'll need ${sn} at ${pts} per game or better to make noise.`,
+          `The first round draw is tough, but it's one series. Anything can happen over seven games.`,
+          `Long shot to go deep, but ${sn} gives them a puncher's chance in any series.`,
+          `They need to survive the first round. Whether they can do that is the only question worth asking.`,
+          `${sn} averaging ${pts} a game is enough to keep any series close. Don't count them out yet.`,
+        ], 2);
+    return `${line1} ${line2}`;
+  }
+
+  if (wins >= 40) {
+    const line1 = sp([
+      `${wins}-${losses} and no playoffs. That's a frustrating way to end a season.`,
+      `${teamName} won ${wins} games and still couldn't get in. The conference was brutal this year.`,
+      `${wins} wins and sitting at home in April. It stings more than the record suggests.`,
+      `They finished ${wins}-${losses} and just missed the cut. One or two more wins and this is a very different conversation.`,
+      `${wins}-${losses}. They were close, but the playoffs didn't care.`,
+      `${teamName} put together a ${wins}-win season and had nothing to show for it. That's a tough pill.`,
+      `${wins} wins in any other year probably gets you in. This year, it wasn't enough.`,
+    ], 1);
+    const line2 = starFlavor
+      ? sp([
+          `${sn} ${starFlavor} all year and did everything asked of him. The team around him needs to be better.`,
+          `${sn} ${starFlavor}. This core isn't far from being a real contender — something has to give.`,
+          `The talent is clearly there. ${sn} ${starFlavor}. One good addition could flip this thing completely.`,
+          `${sn} held up his end all season. The pieces around him just weren't good enough.`,
+        ], 2)
+      : sp([
+          `${sn} averaged ${pts} points a night. The roster around him is the real issue.`,
+          `There's a good team in here somewhere. They just couldn't find the consistency to prove it.`,
+          `The talent exists. The results didn't follow. The offseason is going to matter a lot.`,
+          `${sn} did his part. The supporting cast let them down when it counted.`,
+          `${pts}/${reb}/${ast} from your best player and you still miss the playoffs. Something needs to change.`,
+        ], 2);
+    return `${line1} ${line2}`;
+  }
+
+  if (wins >= 30) {
+    const line1 = sp([
+      `${wins}-${losses}. Not bad enough to fully rebuild, not good enough to matter. Stuck in the middle.`,
+      `${teamName} finished ${wins}-${losses} and missed the playoffs by a comfortable margin.`,
+      `${wins} wins. They were never really in the conversation this year.`,
+      `A ${wins}-win season shows exactly where this team stands. They're not there yet.`,
+      `${wins}-${losses}. The gap between this roster and a playoff spot is real and getting harder to ignore.`,
+      `${teamName} had a quietly forgettable regular season. ${wins} wins and nothing to chase.`,
+      `${wins} wins is fine. It's also not good enough, and everyone in that locker room knows it.`,
+    ], 1);
+    const line2 = sp([
+      `Something significant needs to change before this roster becomes relevant.`,
+      `${sn} is good enough to be playing meaningful basketball in April. He deserves better.`,
+      `The talent is here. It just doesn't add up to wins the way it's currently constructed.`,
+      `The pieces don't fit together the way they need to. That's a front office problem.`,
+      `It's a work in progress. The problem is the progress isn't showing up in the standings.`,
+      `The front office has some real questions to answer this offseason.`,
+      `${sn} averaging ${pts} a night on a team that misses the playoffs isn't sustainable.`,
+    ], 2);
+    return `${line1} ${line2}`;
+  }
+
+  // Bottom of the league
+  const line1 = sp([
+    `${wins}-${losses}. The record doesn't lie.`,
+    `${teamName} won ${wins} games. That's a difficult number to dress up.`,
+    `${wins} wins. This team wasn't competitive on most nights.`,
+    `${wins}-${losses}, and it felt that way most of the season. Real changes are needed.`,
+    `A ${wins}-win season is hard to spin. There's a lot of work ahead.`,
+    `${wins}-${losses}. The gap between this roster and a playoff team is significant.`,
+    `${teamName} had a rough one. ${wins} wins doesn't tell the whole story, but it tells enough.`,
+  ], 1);
+  const line2 = sp([
+    `A high lottery pick is the most valuable asset on this roster heading into next year.`,
+    `This offseason, everything should be on the table.`,
+    `The rebuild is real. There's no point pretending otherwise.`,
+    `${sn} could be part of something much better than this. The rest of this roster needs to change.`,
+    `Draft position is the only silver lining from a season like this, and at least it's a good one.`,
+    `Build around ${sn} or start over. Either way, this version of the team isn't the answer.`,
+    `${sn} averaging ${pts} a night deserves a better situation. That's the real offseason question.`,
+  ], 2);
+  return `${line1} ${line2}`;
+};
+
+// ── Conference assignments ────────────────────────────────────────────────────
+const EAST_TEAMS = new Set(['ATL','BOS','BKN','CHA','CHI','CLE','DET','IND','MIA','MIL','NYK','ORL','PHI','TOR','WAS']);
+const WEST_TEAMS = new Set(['DAL','DEN','GSW','HOU','LAC','LAL','MEM','MIN','NOP','OKC','PHX','POR','SAC','SAS','UTA']);
+
+const teamAbbreviations = [
+ 'ATL', 'BOS', 'BKN', 'CHA', 'CHI', 'CLE',
+ 'DAL', 'DEN', 'DET', 'GSW', 'HOU', 'IND',
+ 'LAC', 'LAL', 'MEM', 'MIA', 'MIL', 'MIN',
+ 'NOP', 'NYK', 'OKC', 'ORL', 'PHI', 'PHX',
+ 'POR', 'SAC', 'SAS', 'TOR', 'UTA', 'WAS',
+];
+
+// ── Playoff series simulator ──────────────────────────────────────────────────
+// momentum map is optional — pass it in to apply playoff hot/cold streaks
+const simulateSeries = (homeAbbr, awayAbbr, homeRating, awayRating, momentumMap = {}, salt = 0) => {
+ const needed = 4;
+ let hw = 0, aw = 0;
+
+ // Apply momentum modifiers if available
+ const hRating = homeRating * (momentumMap[homeAbbr] || 1);
+ const aRating = awayRating * (momentumMap[awayAbbr] || 1);
+
+ // Logistic win probability — divisor 18 gives meaningful spread without blowouts
+ // Scale: a 15-point rating gap ≈ 60/40; 30-point gap ≈ 70/30
+ const base = 1 / (1 + Math.exp(-(hRating - aRating) / 18));
+ // Home-court +4%, hard cap 72/28 so any series can go either way
+ const homePct = Math.min(0.72, Math.max(0.28, base + 0.04));
+
+ // Seeded per-game so every client simulates the identical series
+ const sSeed = _nameHash(homeAbbr + awayAbbr + 'series' + String(salt));
+ let g = 0;
+ while (hw < needed && aw < needed) {
+ // Each game has a tiny additional random swing (±2%) so individual games feel independent
+ const gameNoise = (_srand(sSeed, g * 2 + 1) - 0.5) * 0.04;
+ (_srand(sSeed, g * 2 + 2) < Math.min(0.80, Math.max(0.20, homePct + gameNoise)) ? hw++ : aw++);
+ g++;
+ }
+ const winner = hw >= needed ? homeAbbr : awayAbbr;
+ return {
+ home: homeAbbr, away: awayAbbr,
+ homeWins: hw, awayWins: aw,
+ winner, loser: winner === homeAbbr ? awayAbbr : homeAbbr,
+ series: hw >= needed ? `${hw}-${aw}` : `${aw}-${hw}`,
+ games: hw + aw,
+ };
+};
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+const playerPositions = (player) => player.Position?.split('/') || [];
+
+// Can this player fill this specific slot?
+const canFillSlot = (player, slot) => playerPositions(player).includes(slot);
+
+// Build a PG/SG/SF/PF/C display roster for a team.
+// Uses a two-pass approach:
+//   Pass 1 — place each player in their best positional fit (greedy by Overall)
+//   Pass 2 — any player not yet placed gets forced into the first remaining empty slot
+//            so teams always display all 5 players, even in edge cases
+const buildSlots = (roster) => {
+  const slots = Array(5).fill(null);
+  const unplaced = [];
+
+  // Pass 1: positional fit
+  [...roster].sort((a, b) => b.Overall - a.Overall).forEach((p) => {
+    let placed = false;
+    for (let i = 0; i < LINEUP_SLOTS.length; i++) {
+      if (!slots[i] && canFillSlot(p, LINEUP_SLOTS[i])) {
+        slots[i] = p;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) unplaced.push(p);
+  });
+
+  // Pass 2: force remaining players into any empty slot so nothing is invisible
+  for (const p of unplaced) {
+    for (let i = 0; i < LINEUP_SLOTS.length; i++) {
+      if (!slots[i]) { slots[i] = p; break; }
+    }
+  }
+
+  return slots;
+};
+
+// 3 display categories based on primary (first) position
+const broadCategory = (player) => {
+ const first = playerPositions(player)[0];
+ if (first === 'PG' || first === 'SG') return 'Guard';
+ if (first === 'SF' || first === 'PF') return 'Forward';
+ return 'Center';
+};
+
+// Which lineup slots can this player actually fill?
+const eligibleSlots = (player) =>
+ LINEUP_SLOTS.filter((slot) => playerPositions(player).includes(slot));
+
+// Generate random tendency for each of 30 AI teams
+const generateTendencies = () => {
+ const types = ['guard-heavy', 'wing-heavy', 'big-heavy', 'balanced', 'balanced'];
+ return Array.from({ length: 30 }, () => types[Math.floor(Math.random() * types.length)]);
+};
+
+// Generate snake draft order
+const generateSnakeDraftOrder = () => {
+ const baseOrder = [...Array(30).keys()].sort(() => Math.random() - 0.5);
+ const fullOrder = [];
+ for (let round = 0; round < 5; round++) {
+ fullOrder.push(...(round % 2 === 0 ? baseOrder : [...baseOrder].reverse()));
+ }
+ return { baseOrder, fullOrder };
+};
+
+// AI pick logic
+const aiBestPick = (availablePlayers, roster, tendency) => {
+  if (roster.length >= 5) return null;
+  if (!availablePlayers.length) return null;
+
+  // Find which LINEUP_SLOTS aren't yet covered by a positional fit in the current roster.
+  // Use a fresh greedy assignment (same as buildSlots pass-1) to see what's genuinely open,
+  // ignoring pass-2 forced placements so we don't think all slots are filled prematurely.
+  const tempSlots = Array(5).fill(false);
+  [...roster].sort((a, b) => b.Overall - a.Overall).forEach((p) => {
+    for (let i = 0; i < LINEUP_SLOTS.length; i++) {
+      if (!tempSlots[i] && canFillSlot(p, LINEUP_SLOTS[i])) {
+        tempSlots[i] = true;
+        break;
+      }
+    }
+  });
+  const openSlots = LINEUP_SLOTS.filter((_, i) => !tempSlots[i]);
+
+  // Prefer players who fill a genuinely open slot; always fall back to best available
+  // so no pick is ever skipped and every team ends up with exactly 5 players.
+  const pool = openSlots.length > 0
+    ? availablePlayers.filter((p) => openSlots.some((s) => canFillSlot(p, s)))
+    : [];
+  const finalPool = pool.length > 0 ? pool : availablePlayers;
+
+  // Positional scarcity — how steep is the drop-off at each open slot? Count the
+  // "comparable" options still available at a slot (within 4 OVR of the best
+  // remaining there). A thin slot (few options) gives a bigger bonus, so scarce
+  // PGs/Cs get taken earlier than easily-replaced wings.
+  const slotScarcity = {};
+  openSlots.forEach((slot) => {
+    const atSlot = availablePlayers.filter((p) => canFillSlot(p, slot));
+    const best = atSlot[0]?.Overall ?? 0;
+    const depth = atSlot.filter((p) => p.Overall >= best - 4).length;
+    slotScarcity[slot] = depth <= 1 ? 6 : depth === 2 ? 4 : depth === 3 ? 2 : 0;
+  });
+
+  const boostPositions = TENDENCY_BOOSTS[tendency] || [];
+  const scored = finalPool.map((p) => {
+    const tendencyBonus = playerPositions(p).some((pos) => boostPositions.includes(pos)) ? 4 : 0;
+    const fillable = openSlots.filter((s) => canFillSlot(p, s));
+    const scarcityBonus = fillable.length ? Math.max(...fillable.map((s) => slotScarcity[s])) : 0;
+    const noise = (Math.random() - 0.5) * 6;
+    return { player: p, score: p.Overall + tendencyBonus + scarcityBonus + noise };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+ return scored[0].player;
+};
+
+// ── Bracket sub-components (defined at module scope so React never remounts them) ──
+
+const MatchCard = ({ homeAbbr, awayAbbr, homeSeed, awaySeed, series, scoreVisible, animDelay = 0, isFinals = false, myAbbr, myTeamColor, oppAbbrs = new Set() }) => {
+ const done = scoreVisible && series;
+ const hw = done ? series.homeWins : null;
+ const aw = done ? series.awayWins : null;
+ const P = isFinals ? '6px 10px' : '4px 7px';
+ const FS = isFinals ? '0.72rem' : '0.64rem';
+ const LOGO = isFinals ? 18 : 14;
+
+ const cardHasMe = homeAbbr === myAbbr || awayAbbr === myAbbr;
+
+ const Row = ({ abbr, seed, wins }) => {
+   if (!abbr) return (
+     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: P, height: isFinals ? '32px' : '26px' }}>
+       <span style={{ fontSize: '0.52rem', color: '#ddd', minWidth: '10px' }}>—</span>
+       <div style={{ width: LOGO, height: LOGO, borderRadius: '50%', background: '#f0f0f0', flexShrink: 0 }} />
+       <span style={{ fontSize: FS, color: '#ccc' }}>TBD</span>
+     </div>
+   );
+   const c = TEAM_COLORS[abbr] || '#888';
+   const isMe = abbr === myAbbr;
+   const isOpp = oppAbbrs.has(abbr);
+   const isWinner = done && series.winner === abbr;
+   const isLoser  = done && series.loser  === abbr;
+   return (
+     <div style={{
+       display: 'flex', alignItems: 'center', gap: '4px', padding: P,
+       background: isMe ? `${myTeamColor}22` : isOpp ? `${c}12` : isWinner ? `${c}12` : 'transparent',
+       opacity: isLoser ? 0.3 : 1,
+       transition: 'opacity 0.4s',
+     }}>
+       <span style={{ fontSize: '0.52rem', color: isMe ? myTeamColor : '#bbb', fontWeight: '700', minWidth: '10px', textAlign: 'right', flexShrink: 0 }}>{seed}</span>
+       <img src={teamLogo(abbr)} alt={abbr} style={{ width: LOGO, height: LOGO, objectFit: 'contain', flexShrink: 0 }} />
+       <span style={{ flex: 1, fontSize: FS, fontWeight: isMe || isOpp ? '900' : isWinner ? '700' : '500', color: isMe ? myTeamColor : '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '3px' }}>
+         {abbr}
+         {isOpp && <span style={{ width: '5px', height: '5px', borderRadius: '50%', background: c, flexShrink: 0, display: 'inline-block' }} />}
+       </span>
+       {done && <span style={{ fontSize: FS, fontWeight: '900', color: isWinner ? c : '#ccc', flexShrink: 0, paddingLeft: '3px' }}>{wins}</span>}
+     </div>
+   );
+ };
+
+ return (
+   <div style={{
+     background: '#fff', borderRadius: '7px', overflow: 'hidden',
+     width: isFinals ? '148px' : '122px',
+     border: cardHasMe ? `1.5px solid ${myTeamColor}55` : '1px solid #e5e5e5',
+     boxShadow: cardHasMe
+       ? `0 0 0 2px ${myTeamColor}33, 0 2px 8px ${myTeamColor}22`
+       : '0 1px 3px rgba(0,0,0,0.07)',
+     animation: scoreVisible ? `fadeUp 0.3s ${animDelay}ms ease both` : 'none',
+   }}>
+     <Row abbr={homeAbbr} seed={homeSeed} wins={hw} />
+     <div style={{ height: '1px', background: cardHasMe ? `${myTeamColor}33` : '#efefef' }} />
+     <Row abbr={awayAbbr} seed={awaySeed} wins={aw} />
+   </div>
+ );
+};
+
+const BCol = ({ cards, width }) => (
+ <div style={{ width, flexShrink: 0, height: 420, display: 'flex', flexDirection: 'column', justifyContent: 'space-around' }}>
+   {cards.map((card, i) => <div key={i} style={{ display: 'flex', justifyContent: 'center' }}>{card}</div>)}
+ </div>
 );
 
-
-
-const [userTeamIndex, setUserTeamIndex] = useState(null);
-const [draftOrder, setDraftOrder] = useState([]);
-const [currentPick, setCurrentPick] = useState(0);
-const [userDraftPosition, setUserDraftPosition] = useState(null);
-
-const getCurrentTeamIndex = () => {
-  const totalPicksSoFar = myTeam.length + aiTeams.flat().length;
-  return draftOrder[totalPicksSoFar];
-};
-
-const draftBoardRef = useRef(null);
-const teamAbbreviations = [
-  'ATL', 'BOS', 'BKN', 'CHA', 'CHI', 'CLE',
-  'DAL', 'DEN', 'DET', 'GSW', 'HOU', 'IND',
-  'LAC', 'LAL', 'MEM', 'MIA', 'MIL', 'MIN',
-  'NOP', 'NYK', 'OKC', 'ORL', 'PHI', 'PHX',
-  'POR', 'SAC', 'SAS', 'TOR', 'UTA', 'WAS'
-];
-const generateSnakeDraftOrder = () => {
-  const baseOrder = [...Array(30).keys()].sort(() => Math.random() - 0.5);
-  const fullOrder = [];
-
-  for (let round = 0; round < 5; round++) {
-    const order = round % 2 === 0 ? baseOrder : [...baseOrder].reverse();
-    fullOrder.push(...order);
-  }
-
-  return { baseOrder, fullOrder };
-};
-
-const [baseDraftOrder, setBaseDraftOrder] = useState([]); // ← Add this useState near the top
-
-const handleTeamSelection = (teamIndex) => {
-  const { baseOrder, fullOrder } = generateSnakeDraftOrder();
-  const userDraftPos = baseOrder.indexOf(teamIndex);
-
-  setBaseDraftOrder(baseOrder);        // ← store the base order
-  setDraftOrder(fullOrder);            // full 240-pick snake order
-  setUserDraftPosition(userDraftPos);  // where user picks
-  setUserTeamIndex(teamIndex);         // which team user picked
-};
-
-
-
-
-
-const handleDraft = (player) => {
-  if (myTeam.length >= 5 || draftTurn !== 0) return;
-
-  setMyTeam((prev) => [...prev, player]);
-  setPlayers((prev) => prev.filter((p) => p.Name !== player.Name));
-  setCurrentPick((prev) => prev + 1);
-  setDraftTurn(1); // resume AI picks
-};
-
-
-
-  useEffect(() => {
-  Papa.parse('/nba_fantasy_draft_players_1_240.csv', {
-    header: true,
-    download: true,
-    complete: (results) => {
-      // 1) Convert numeric fields from strings → numbers
-      const parsed = results.data.map(p => ({
-        ...p,
-        Overall: parseFloat(p.Overall),               // ★ parse Overall as a Number
-        "Winning DNA": p["Winning DNA"]               // ★ parse Winning DNA, if present
-          ? parseFloat(p["Winning DNA"])
-          : undefined
-      }));
-
-      // 2) Store the cleaned array in state
-      const sorted = parsed.sort((a, b) => b.Overall - a.Overall);
-
-setPlayers(sorted);
-setFilteredPlayers(sorted);                    // now filters/sorts use real numbers
-    }
-  });
-}, []);
-
-
-    useEffect(() => {
-    const filteredByPosition =
-      positionFilter === 'All'
-        ? players
-        : players.filter((p) =>
-            p.Position && p.Position.includes(positionFilter)
-          );
-
-    const filteredBySearch = filteredByPosition.filter((p) =>
-      p.Name && p.Name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-    const sorted = filteredBySearch.sort((a, b) => b.Overall - a.Overall);
-setFilteredPlayers(sorted);
-  }, [positionFilter, players, searchTerm]);
-const getBestFitForAi = (availablePlayers, aiRoster) => {
-  const slotLabels = ['PG', 'SG', 'SF', 'PF', 'C'];
-
-  // Build current slots (same logic as UI)
-  const slots = Array(5).fill(null);
-
-  const sortedRoster = [...aiRoster].sort((a, b) => b.Overall - a.Overall);
-
-  sortedRoster.forEach((p) => {
-    const positions = p.Position?.split('/') || [];
-    for (const pos of positions) {
-      const idx = slotLabels.indexOf(pos);
-      if (idx !== -1 && !slots[idx]) {
-        slots[idx] = p;
-        break;
-      }
-    }
-  });
-
-  // Filter players who can ACTUALLY fit
-  let candidates = availablePlayers.filter((p) => {
-    if (!p.Position) return false;
-
-    const positions = p.Position.split('/');
-
-    return positions.some((pos) => {
-      const idx = slotLabels.indexOf(pos);
-      return idx !== -1 && !slots[idx];
-    });
-  });
-
-  // If somehow no one fits, fallback to best available
-  if (candidates.length === 0) {
-    candidates = availablePlayers;
-  }
-
-  // Always take highest OVR
-  candidates.sort((a, b) => b.Overall - a.Overall);
-
-  return candidates[0];
-};
-
-
-useEffect(() => {
-  if (!draftOrder.length || currentPick >= draftOrder.length) {
-    setIsDrafting(false); // hide UI after all picks are done
-    return;
-  }
-
-  const teamIndex = draftOrder[currentPick];
-
-  // If it's the user's turn, hand control back
-  if (teamIndex === userTeamIndex) {
-    setDraftTurn(0);
-    return;
-  }
-
-  const timer = setTimeout(() => {
-    const roster = aiTeams[teamIndex] || [];
-    const pick = getBestFitForAi(players, roster);
-
-    if (!pick) {
-      setCurrentPick((pc) => pc + 1);
-      return;
-    }
-
-    // Update AI team roster
-    const updated = [...aiTeams];
-    updated[teamIndex] = [...roster, pick];
-    setAiTeams(updated);
-
-    // Remove the player from pool
-    setPlayers((pl) => pl.filter((p) => p.Name !== pick.Name));
-
-    // Advance pick
-    setCurrentPick((pc) => pc + 1);
-    setDraftTurn(1);
-  }, 150);
-
-  return () => clearTimeout(timer);
-}, [draftTurn, currentPick, players, draftOrder, aiTeams, userTeamIndex]);
-// ── Projection logic: runs once draft is over ──
-const draftFinished = draftOrder.length > 0 && currentPick >= draftOrder.length;
-
-const projections = draftFinished
-  ? (() => {
-      const allRosters = [
-        { abbr: teamAbbreviations[userTeamIndex], roster: myTeam },
-       ...aiTeams
-  .filter((_, i) => i !== userTeamIndex)
-  .map((rt, i) => ({
-
-          abbr: teamAbbreviations[
-  i < userTeamIndex ? i : i + 1
-],
-
-          roster: rt
-        }))
-      ];
-
-      const avg = (arr, key) =>
-        arr.length
-          ? arr.reduce((sum, p) => sum + parseFloat(p[key] || 0), 0) / arr.length
-          : 0;
-
-      const proj = allRosters.map(({ abbr, roster }) => {
-        const meanOvr = avg(roster, 'Overall');
-        const meanDNA = avg(roster, 'Winning DNA');
-        const dnaScaled = meanDNA * meanOvr;
-        const noise = (Math.random() - 0.5) * 5;
-        const score = meanOvr * 0.7 + dnaScaled * 0.3 + noise;
-        return { abbr, score };
-      });
-
-      proj
-        .sort((a, b) => b.score - a.score)
-        .forEach((team, idx) => {
-          team.finish = idx + 1;
-        });
-
-      return proj;
-    })()
-  : [];
-// ── End projection logic ──
-
-
-
-
-
-
-
-
-
-  const positions = ['All', 'PG', 'SG', 'SF', 'PF', 'C'];
-
-
-const getPickNumber = (teamDraftPosition, pickIndex) => {
-  return teamDraftPosition + pickIndex * 30 + 1;
-};
-
-
-
-
-  return (
-  <div style={{ padding: '2rem' }}>
-    {userTeamIndex === null ? (
-      <>
-        <h1 style={{ fontSize: '2rem', marginBottom: '1rem' }}>Select Your Team</h1>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '1rem' }}>
-        {teamAbbreviations.map((abbr, index) => (
-  <div
-    key={index}
-    onClick={() => handleTeamSelection(index)}
-
-    style={{
-      border: '2px solid #ccc',
-      borderRadius: '8px',
-      padding: '1rem',
-      textAlign: 'center',
-      fontWeight: 'bold',
-      fontSize: '1.2rem',
-      cursor: 'pointer',
-      backgroundColor: '#f9f9f9'
-    }}
-  >
-    {abbr}
-  </div>
-))}
-
-        </div>
-      </>
-    ) : (
-
-      <>
-        {/* 🟢 User's pick interface — only when it's their turn */}
-     {draftTurn === 0 && (
-  <>
-    <h1 style={{ fontSize: '2rem', fontWeight: 'bold' }}>NBA Fantasy Draft</h1>
-    <div style={{ marginBottom: '20px' }}>
-      <h2 style={{ fontSize: '1.5rem', marginBottom: '10px' }}>My Team</h2>
-      {myTeam.length === 0 ? (
-        <p>No players drafted yet.</p>
-      ) : (
-        <ul>
-          {myTeam.map((player, index) => (
-            <li key={index}>
-              {player.Name} – {player.Position} – {player.Overall} OVR
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-
-    <input
-      type="text"
-      placeholder="Search by player name..."
-      value={searchTerm}
-      onChange={(e) => setSearchTerm(e.target.value)}
-      style={{
-        marginBottom: '10px',
-        padding: '8px',
-        width: '100%',
-        maxWidth: '300px',
-        fontSize: '16px'
-      }}
-    />
-
-    <div style={{ margin: '1rem 0' }}>
-      {positions.map((pos) => (
-        <button
-          key={pos}
-          onClick={() => setPositionFilter(pos)}
-          style={{
-            marginRight: '10px',
-            padding: '8px 12px',
-            borderRadius: '5px',
-            border: '1px solid #888',
-            backgroundColor: positionFilter === pos ? '#222' : '#fff',
-            color: positionFilter === pos ? '#fff' : '#000',
-            cursor: 'pointer'
-          }}
-        >
-          {pos}
-        </button>
-      ))}
-    </div>
-
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
-        gap: '1rem'
-      }}
-    >
-      {filteredPlayers.map((player, index) => (
-        <div
-          key={index}
-onClick={() => {
-  const slotLabels = ['PG', 'SG', 'SF', 'PF', 'C'];
-
-  // Build current slots like your board does
-  const slots = Array(5).fill(null);
-
-  const sortedPlayers = [...myTeam].sort((a, b) => b.Overall - a.Overall);
-
-  sortedPlayers.forEach((p) => {
-    const positions = p.Position?.split('/') || [];
-    for (const pos of positions) {
-      const idx = slotLabels.indexOf(pos);
-      if (idx !== -1 && !slots[idx]) {
-        slots[idx] = p;
-        break;
-      }
-    }
-  });
-
-  // Now check if NEW player can fit into any open slot
-  const playerPositions = player.Position.split('/');
-
-  const canFit = playerPositions.some(pos => {
-    const idx = slotLabels.indexOf(pos);
-    return idx !== -1 && !slots[idx];
-  });
-
-  // 🚫 If player cannot fit anywhere → block
-  if (!canFit) return;
-
-  handleDraft(player);
-}}
-
-
-          style={{
-            border: '1px solid #ccc',
-            padding: '1rem',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            backgroundColor: '#f9f9f9'
-          }}
-        >
-          <h2>{player.Name}</h2>
-          <p>
-            {player.Position} | {player.Overall} OVR
-          </p>
-          <p>{player.Archetype}</p>
-          {player['Winning DNA'] && (
-            <p style={{ fontSize: '0.9rem', color: '#666' }}>
-              {player['Winning DNA']} Winning DNA
-            </p>
-          )}
-        </div>
-      ))}
-    </div>
-  </>
-)}
-
-      </>
-    )}
-
-
-                {/* ✅ DRAFT BOARD STARTS HERE */}
-      <div
-        ref={draftBoardRef}
-        style={{
-          marginTop: '2rem',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(6, 1fr)',
-          gap: '0.75rem',
-          height: 'calc(100vh - 150px)',
-          overflow: 'hidden',
-        }}
-      >
-        {baseDraftOrder.map((teamIndex, pickPosition) => {
-         const abbr = teamAbbreviations[teamIndex];
-const isUser = teamIndex === userTeamIndex;
-// For user, use myTeam; otherwise, use aiTeams[teamIndex] directly
-const teamArray = isUser ? myTeam : aiTeams[teamIndex] || [];
-
-
-      const slotLabels = ['PG', 'SG', 'SF', 'PF', 'C'];
-const slots = Array(5).fill(null);
-          if (teamArray) {
-            const sortedPlayers = [...teamArray].sort((a, b) => b.Overall - a.Overall);
-            sortedPlayers.forEach((player) => {
-              const positions = player.Position?.split('/') || [];
-              let placed = false;
-              for (const pos of positions) {
-                const slotIndex = slotLabels.indexOf(pos);
-                if (slotIndex !== -1 && !slots[slotIndex]) {
-                  slots[slotIndex] = player;
-                  placed = true;
-                  break;
-                }
-              }
-            });
-          }
-
-          return (
-            <div
-              key={teamIndex}
-              style={{
-                border: '1px solid #aaa',
-                borderRadius: '6px',
-                padding: '0.5rem',
-                fontSize: '0.75rem',
-                backgroundColor: '#f4f4f4',
-                display: 'flex',
-                flexDirection: 'column',
-                height: '100%',
-                overflowY: 'auto',
-              }}
-            >
-              <strong style={{ marginBottom: '0.25rem', fontSize: '0.8rem' }}>
-                Pick {pickPosition + 1}: {abbr}
-                {isUser ? ' (You)' : ''}
-              </strong>
-
-              {isUser && draftTurn === 0 && !isDrafting ? (
-                <button
-                  onClick={() => setIsDrafting(true)}
-                  style={{
-                    marginTop: '1rem',
-                    padding: '0.5rem',
-                    fontSize: '0.9rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Draft Player
-                </button>
-              ) : (
-                <ul style={{ margin: 0, paddingLeft: '1rem' }}>
-                  {slots.map((player, i) => (
-                    <li key={i}>
-                      <strong>{slotLabels[i]}: </strong>
-                      {player
-                        ? `${player.Name} – ${player.Position} – ${player.Overall} OVR`
-                        : '—'}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          );
-        })}
-      </div>  {/* closes the draft-board grid */}
-
-           {/* ✅ DRAFT BOARD ENDS HERE */}
-
-      {draftFinished && (
-        <div style={{ marginTop: '2rem' }}>
-          <h2>🏆 Projected Season Finish</h2>
-          <ul>
-            {projections.map(({ abbr, finish }) => (
-              <li key={abbr}>
-                <strong>
-                  {finish}
-                  {finish === 1
-                    ? 'st'
-                    : finish === 2
-                    ? 'nd'
-                    : finish === 3
-                    ? 'rd'
-                    : 'th'}
-                </strong>
-                : {abbr}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-    </div>
-  );s
+// ── Component ─────────────────────────────────────────────────────────────────
+
+export default function Home() {
+ const [simSalt, setSimSalt] = useState(() => Math.floor(Math.random() * 1_000_000));
+ // Component-level wrapper that closes over the current salt
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ const simStats = useCallback(
+ (player, role = 'starter', context = 'regular') => _simStats(player, role, context, simSalt),
+ [simSalt]
+ );
+ // Usage-aware team stats: there's only one ball. Compute each player's raw
+ // simmed line, then if the 5-man core would out-score a realistic team total,
+ // shave points off proportionally to each guy's usage share — so a roster of
+ // five 25-PPG scorers settles into a believable split instead of all eating.
+ const teamSimStats = useCallback((roster, roleFn, context = 'regular') => {
+   const clean = (roster || []).filter(Boolean);
+   const map = new Map();
+   if (!clean.length) return map;
+   const stats = clean.map((p) => ({ p, s: _simStats(p, roleFn ? roleFn(p) : 'starter', context, simSalt) }));
+   const TEAM_PTS_CAP = 112; // realistic combined scoring for a starting five
+   const total = stats.reduce((t, x) => t + (x.s?.pts || 0), 0);
+   stats.forEach(({ p, s }) => {
+     if (!s) return;
+     let pts = s.pts;
+     if (total > TEAM_PTS_CAP) {
+       const share = s.pts / total;                 // this player's slice of the load
+       const cut = (total - TEAM_PTS_CAP) * share;   // heavier scorers give up more
+       pts = Math.max(s.pts * 0.62, s.pts - cut);    // floor so nobody collapses
+     }
+     map.set(p.Name, { ...s, pts: +pts.toFixed(1) });
+   });
+   return map;
+ }, [simSalt]);
+ const [players, setPlayers] = useState([]);
+ const [filteredPlayers, setFilteredPlayers] = useState([]);
+ const [categoryFilter, setCategoryFilter] = useState('All');
+ const [searchTerm, setSearchTerm] = useState('');
+
+ // User lineup: index = slot (PG/SG/SF/PF/C), value = player or null
+ const [myLineup, setMyLineup] = useState(Array(5).fill(null));
+ const [pendingPlayer, setPendingPlayer] = useState(null); // selected from pool
+ const [movingSlot, setMovingSlot] = useState(null); // slot being rearranged
+
+ const [draftTurn, setDraftTurn] = useState(1);
+ const [pickingPhase, setPickingPhase] = useState(false); // true = pick screen, false = draft board
+ const [showSimConfirm, setShowSimConfirm] = useState(false);
+ const [sharePreviewUrl, setSharePreviewUrl] = useState(null);
+ const [shareGenerating, setShareGenerating] = useState(false);
+ const [gameMode, setGameMode] = useState(null); // null | 'solo' | 'multiplayer'
+ const [lobbyScreen, setLobbyScreen] = useState(null); // null | 'home' | 'waiting'
+ const [lobbyCode, setLobbyCode] = useState(null);
+ const [lobbyData, setLobbyData] = useState(null);
+ const [lobbyPlayerId, setLobbyPlayerId] = useState(null);
+ const [lobbyNameInput, setLobbyNameInput] = useState('');
+ const [lobbyJoinInput, setLobbyJoinInput] = useState('');
+ const [lobbyError, setLobbyError] = useState('');
+ const [lobbyCopied, setLobbyCopied] = useState(false);
+ const [username, setUsername] = useState('');
+ const [showNameModal, setShowNameModal] = useState(false);
+ const [nameInput, setNameInput] = useState('');
+ const [showStandings, setShowStandings] = useState(false);
+ const [showSummary, setShowSummary] = useState(false);
+ const [projections, setProjections] = useState([]);
+ const [showPlayoffs, setShowPlayoffs] = useState(false);
+ const [playoffData, setPlayoffData] = useState(null);
+ const [playoffPhase, setPlayoffPhase] = useState(0); // 0=seeded 1=R1 2=R2 3=CF 4=Finals 5=done
+ const [playoffAnimating, setPlayoffAnimating] = useState(false);
+ const [elimToastDismissed, setElimToastDismissed] = useState(false);
+ const [champModalOpen, setChampModalOpen] = useState(false);
+ const [champModalDismissed, setChampModalDismissed] = useState(false);
+ const [seasonHistory, setSeasonHistory] = useState([]);
+ const [showHistory, setShowHistory] = useState(false);
+ const [historySaved, setHistorySaved] = useState(false);
+ const [customHeadshots, setCustomHeadshots] = useState(() => {
+   try { return JSON.parse(localStorage.getItem('my5_custom_headshots') || '{}'); } catch { return {}; }
+ });
+
+ const saveCustomHeadshot = (playerName, dataUrl) => {
+   setCustomHeadshots(prev => {
+     const next = { ...prev, [playerName]: dataUrl };
+     try { localStorage.setItem('my5_custom_headshots', JSON.stringify(next)); } catch {}
+     return next;
+   });
+ };
+
+ const handleHeadshotDrop = (e, playerName) => {
+   e.preventDefault();
+   e.stopPropagation();
+   const file = e.dataTransfer.files[0];
+   if (!file || !file.type.startsWith('image/')) return;
+   const reader = new FileReader();
+   reader.onload = (ev) => saveCustomHeadshot(playerName, ev.target.result);
+   reader.readAsDataURL(file);
+ };
+
+ const getHeadshot = (playerName) => customHeadshots[playerName] || getHeadshotUrl(playerName);
+ const [expandedTeam, setExpandedTeam] = useState(null);
+ const [aiTeams, setAiTeams] = useState(() => Array.from({ length: 30 }, () => []));
+ const [aiTendencies, setAiTendencies] = useState([]);
+ const [userTeamIndex, setUserTeamIndex] = useState(null);
+ const [draftReady, setDraftReady] = useState(false);
+ const [sessionDraftOrder, setSessionDraftOrder] = useState(() => generateSnakeDraftOrder());
+ const [draftOrder, setDraftOrder] = useState([]);
+ const [currentPick, setCurrentPick] = useState(0);
+ const [baseDraftOrder, setBaseDraftOrder] = useState([]);
+ const [timerEnabled, setTimerEnabled] = useState(false);
+ const [timeLeft, setTimeLeft] = useState(30);
+ const TIMER_SECONDS = 30;
+ const [draftCountdown, setDraftCountdown] = useState(null); // 5s pre-draft countdown (multiplayer)
+
+ const draftBoardRef = useRef(null);
+ const userCardRef = useRef(null);
+ const allPlayersRef = useRef([]); // original full player list for multiplayer rebuilds
+ const prevLobbyStatusRef = useRef(null); // detect lobby status transitions in the listener
+ const aiTickRef = useRef(null);     // latest "write next AI pick" action, driven by a worker metronome
+ const lastAiPickRef = useRef(-1);   // highest pick index the host has written (dedupe vs Firebase lag)
+
+ // ── Lobby helpers ─────────────────────────────────────────────────────────────
+ const genLobbyCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
+
+ const createLobby = async () => {
+   const name = lobbyNameInput.trim() || username || 'Player';
+   const code = genLobbyCode();
+   const playerId = push(ref(db, 'tmp')).key;
+   const order = generateSnakeDraftOrder();
+   setLobbyCode(code);
+   setLobbyPlayerId(playerId);
+   setLobbyScreen('waiting');
+   if (name && !username) setUsername(name);
+   const salt = Math.floor(Math.random() * 1_000_000);
+   // When host disconnects, mark lobby as disbanded so guests reset
+   onDisconnect(ref(db, `lobbies/${code}/status`)).set('disbanded');
+   // Mark self offline on disconnect so the host can auto-draft for a dropped player
+   onDisconnect(ref(db, `lobbies/${code}/players/${playerId}/online`)).set(false);
+   await set(ref(db, `lobbies/${code}`), {
+     host: playerId,
+     status: 'waiting',
+     draftOrder: order.baseOrder,
+     fullOrder: order.fullOrder,
+     currentPick: 0,
+     picks: {},
+     simSalt: salt,
+     players: { [playerId]: { name, teamIndex: -1, ready: false, online: true } },
+   });
+ };
+
+ const joinLobby = async () => {
+   const code = lobbyJoinInput.trim().toUpperCase();
+   const name = lobbyNameInput.trim() || username || 'Player';
+   if (!code) { setLobbyError('Enter a code'); return; }
+   const snap = await get(ref(db, `lobbies/${code}`));
+   if (!snap.exists()) { setLobbyError('Lobby not found'); return; }
+   const data = snap.val();
+   if (data.status !== 'waiting') { setLobbyError('Game already started'); return; }
+   if (Object.keys(data.players || {}).length >= 4) { setLobbyError('Lobby is full (4 max)'); return; }
+   const playerId = push(ref(db, 'tmp')).key;
+   // Mark self offline on disconnect so the host can auto-draft for a dropped player
+   onDisconnect(ref(db, `lobbies/${code}/players/${playerId}/online`)).set(false);
+   await update(ref(db, `lobbies/${code}/players`), { [playerId]: { name, teamIndex: -1, ready: false, online: true } });
+   setLobbyCode(code);
+   setLobbyPlayerId(playerId);
+   setLobbyScreen('waiting');
+   if (name && !username) setUsername(name);
+ };
+
+ const startLobbyDraft = async () => {
+   await update(ref(db, `lobbies/${lobbyCode}`), { status: 'team_selection', currentPick: 0 });
+ };
+
+ // Host begins the draft once everyone has picked a team.
+ const beginDraftFromSelection = () => {
+   const lobbyPlayers = Object.values(lobbyData?.players || {});
+   if (!lobbyPlayers.length || !lobbyPlayers.every(p => p.teamIndex >= 0)) return;
+   const humanTeams = lobbyPlayers.map(p => p.teamIndex);
+   update(ref(db, `lobbies/${lobbyCode}`), {
+     status: 'drafting', humanTeams, currentPick: 0, picks: null,
+     aiTendencies: generateTendencies(),
+     playoffPhase: null, showPlayoffs: null, showStandings: null, showSummary: null,
+   });
+ };
+
+ // Rematch ("run it back") — each player readies up; host resets when all ready.
+ const myRematchReady = !!lobbyData?.rematch?.[lobbyPlayerId];
+ const rematchReadyCount = Object.values(lobbyData?.rematch || {}).filter(Boolean).length;
+ const lobbyPlayerCount = Object.keys(lobbyData?.players || {}).length;
+ const toggleRematchReady = () => {
+   if (!lobbyCode || !lobbyPlayerId) return;
+   set(ref(db, `lobbies/${lobbyCode}/rematch/${lobbyPlayerId}`), !myRematchReady);
+ };
+
+ const leaveLobby = () => {
+   const code = lobbyCode;
+   const pid = lobbyPlayerId;
+   const isHost = lobbyData?.host === pid;
+   setLobbyCode(null); setLobbyPlayerId(null); setLobbyData(null);
+   setLobbyScreen(null); setLobbyError('');
+   // Reset all in-game state so the user returns to a clean home screen
+   setUserTeamIndex(null); setDraftReady(false); setDraftCountdown(null); setTimerEnabled(false);
+   setShowSummary(false); setShowStandings(false); setShowPlayoffs(false);
+   setProjections([]); setPlayoffData(null); setPlayoffPhase(0);
+   setChampModalOpen(false); setChampModalDismissed(false); setElimToastDismissed(false);
+   setGameMode(null);
+   if (code && pid) {
+     if (isHost) {
+       update(ref(db, `lobbies/${code}`), { status: 'disbanded' });
+     } else {
+       remove(ref(db, `lobbies/${code}/players/${pid}`));
+     }
+   }
+ };
+
+ // Listen to lobby changes
+ useEffect(() => {
+   if (!lobbyCode) return;
+   const lobbyRef = ref(db, `lobbies/${lobbyCode}`);
+   const unsub = onValue(lobbyRef, (snap) => {
+     if (snap.exists()) {
+       const data = snap.val();
+       // Host left — send guests to solo team selection
+       if (data.status === 'disbanded') {
+         setLobbyCode(null); setLobbyPlayerId(null); setLobbyData(null);
+         setLobbyScreen(null); setLobbyError('');
+         setUserTeamIndex(null); setDraftOrder([]); setBaseDraftOrder([]);
+         setCurrentPick(0); setDraftReady(false); setProjections([]);
+         setGameMode('solo');
+         return;
+       }
+       setLobbyData(data);
+       // Detect the transition INTO team selection (fresh draft or rematch) and
+       // reset local game state once, so the player drops cleanly into the picker
+       // without reverting an in-progress optimistic team pick.
+       const prevStatus = prevLobbyStatusRef.current;
+       prevLobbyStatusRef.current = data.status;
+       if (data.status === 'team_selection' && prevStatus !== 'team_selection') {
+         setUserTeamIndex(null);
+         setDraftReady(false);
+         setDraftCountdown(null);
+         setShowSummary(false); setShowStandings(false); setShowPlayoffs(false);
+         setPlayoffData(null); setPlayoffPhase(0); setProjections([]);
+         setChampModalOpen(false); setChampModalDismissed(false); setElimToastDismissed(false);
+       }
+       // Screen navigation is independent per user — no phase/panel syncing.
+       // Results stay identical across clients via the shared simSalt.
+       // When everyone readies up for a rematch, reset the lobby to team select.
+       if (data.status === 'drafting' && data.rematch) {
+         const readyIds = Object.keys(data.rematch).filter(id => data.rematch[id]);
+         const playerIds = Object.keys(data.players || {});
+         if (playerIds.length > 0 && playerIds.every(id => readyIds.includes(id)) && data.host === lobbyPlayerId) {
+           // Host resets the lobby straight into team selection for a fresh draft
+           const resetPlayers = {};
+           Object.entries(data.players || {}).forEach(([id, p]) => { resetPlayers[id] = { ...p, teamIndex: -1 }; });
+           const order = generateSnakeDraftOrder();
+           update(ref(db, `lobbies/${lobbyCode}`), {
+             status: 'team_selection', players: resetPlayers,
+             draftOrder: order.baseOrder, fullOrder: order.fullOrder,
+             currentPick: 0, picks: null, humanTeams: null, rematch: null,
+             aiTendencies: null, simSalt: Math.floor(Math.random() * 1_000_000),
+             playoffPhase: null,
+           });
+         }
+       }
+       // Lobby is in the waiting room → make sure no stale game state lingers so
+       // the next "Start Draft" drops everyone cleanly into team selection.
+       // Reset unconditionally: setState to the same value is a no-op in React,
+       // and reading userTeamIndex/draftReady here would be a stale closure.
+       if (data.status === 'waiting') {
+         setUserTeamIndex(null);
+         setDraftReady(false);
+         setShowSummary(false); setShowStandings(false); setShowPlayoffs(false);
+         setPlayoffData(null); setPlayoffPhase(0); setProjections([]);
+         setChampModalOpen(false); setChampModalDismissed(false);
+         setLobbyScreen('waiting');
+       }
+     }
+   });
+   return () => unsub();
+ }, [lobbyCode]);
+
+ const resetGame = () => {
+ setMyLineup(Array(5).fill(null));
+ setPendingPlayer(null);
+ setMovingSlot(null);
+ setDraftTurn(1);
+ setPickingPhase(false);
+ setShowStandings(false);
+ setShowSummary(false);
+ setProjections([]);
+ setShowPlayoffs(false);
+ setPlayoffData(null);
+ setPlayoffPhase(0);
+ setPlayoffAnimating(false);
+
+ setElimToastDismissed(false);
+ setChampModalOpen(false);
+ setChampModalDismissed(false);
+ setExpandedTeam(null);
+ setShowPlayoffs(false);
+ setAiTeams(Array.from({ length: 30 }, () => []));
+ setAiTendencies([]);
+ setUserTeamIndex(null);
+ setDraftReady(false);
+ setDraftOrder([]);
+ setCurrentPick(0);
+ setBaseDraftOrder([]);
+ setSessionDraftOrder(generateSnakeDraftOrder());
+ setCategoryFilter('All');
+ setSearchTerm('');
+ setSimSalt(Math.floor(Math.random() * 1_000_000));
+ setTimeLeft(30);
+ loadPlayers();
+ };
+
+ // Load (or reload) the full player pool from CSV
+ const loadPlayers = () => {
+ Papa.parse('/nba_fantasy_draft_players_1_240.csv', {
+ header: true,
+ download: true,
+ delimiter: '\t',
+ complete: (results) => {
+ const parsed = results.data
+ .map((p) => ({ ...p, Overall: parseFloat(p.Overall) }))
+ .filter((p) => p.Name && !isNaN(p.Overall))
+ .sort((a, b) => b.Overall - a.Overall);
+ allPlayersRef.current = parsed;
+ setPlayers(parsed);
+ setFilteredPlayers(parsed);
+ },
+ });
+ };
+
+ // Load CSV on mount
+ useEffect(() => { loadPlayers(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // Filter player pool
+ useEffect(() => {
+ const byCategory =
+ categoryFilter === 'All'
+ ? players
+ : players.filter((p) => broadCategory(p) === categoryFilter);
+ const bySearch = byCategory.filter(
+ (p) => p.Name && p.Name.toLowerCase().includes(searchTerm.toLowerCase())
+ );
+ setFilteredPlayers([...bySearch].sort((a, b) => b.Overall - a.Overall));
+ }, [categoryFilter, players, searchTerm]);
+
+ const handleTeamSelection = (teamIndex) => {
+ // Always use the session-fixed draft order — only changes on refresh or Play Again
+ setBaseDraftOrder(sessionDraftOrder.baseOrder);
+ setDraftOrder(sessionDraftOrder.fullOrder);
+ setUserTeamIndex(teamIndex);
+ setDraftReady(false);
+ setAiTendencies(generateTendencies());
+ setHistorySaved(false);
+ };
+
+ // AI draft loop (solo only)
+ useEffect(() => {
+ if (gameMode === 'multiplayer') return;
+ if (!draftReady || !draftOrder.length || currentPick >= draftOrder.length) return;
+
+ const teamIndex = draftOrder[currentPick];
+
+ if (teamIndex === userTeamIndex) {
+ setDraftTurn(0);
+ return;
+ }
+
+ const timer = setTimeout(() => {
+ const roster = aiTeams[teamIndex] || [];
+ const pick = aiBestPick(players, roster, aiTendencies[teamIndex]);
+
+ if (!pick) {
+ setCurrentPick((pc) => pc + 1);
+ return;
+ }
+
+ const updated = [...aiTeams];
+ updated[teamIndex] = [...roster, pick];
+ setAiTeams(updated);
+ setPlayers((pl) => pl.filter((p) => p.Name !== pick.Name));
+ setCurrentPick((pc) => pc + 1);
+ setPendingPlayer(null);
+ setMovingSlot(null);
+ setDraftTurn(1);
+ }, 150);
+
+ return () => clearTimeout(timer);
+ }, [draftReady, draftTurn, currentPick, players, draftOrder, aiTeams, userTeamIndex, aiTendencies]);
+
+ // Load season history + username from localStorage after mount (SSR safe)
+ useEffect(() => {
+   try { setSeasonHistory(JSON.parse(localStorage.getItem('my5_season_history') || '[]')); } catch {}
+   const savedName = localStorage.getItem('my5_username');
+   if (savedName) { setUsername(savedName); } else { setShowNameModal(true); }
+ }, []);
+
+ // Auto-scroll to user's draft card when they come on the clock
+ useEffect(() => {
+ if (draftTurn === 0 && !pickingPhase && userCardRef.current) {
+ userCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+ }
+ }, [draftTurn, pickingPhase]);
+
+ const myRoster = myLineup.filter(Boolean);
+ const draftFinished = draftOrder.length > 0 && currentPick >= draftOrder.length;
+
+ // Sim Draft — auto-completes entire remaining draft instantly
+ const simEntireDraft = () => {
+   let availPlayers = [...players];
+   let lineup = [...myLineup];
+   let aiRosters = aiTeams.map(r => [...r]);
+   let pick = gameMode === 'multiplayer' ? (lobbyData?.currentPick ?? currentPick) : currentPick;
+   const order = draftOrder;
+   const newPicks = {};
+
+   while (pick < order.length) {
+     const teamIdx = order[pick];
+     if (teamIdx === userTeamIndex) {
+       const openSlotIdx = lineup.findIndex(s => s === null);
+       if (openSlotIdx !== -1) {
+         const slotPos = LINEUP_SLOTS[openSlotIdx];
+         const eligible = availPlayers.filter(p => canFillSlot(p, slotPos));
+         const pool = eligible.length > 0 ? eligible : availPlayers;
+         const best = pool[0];
+         if (best) {
+           lineup[openSlotIdx] = best;
+           availPlayers = availPlayers.filter(p => p.Name !== best.Name);
+           newPicks[pick] = { teamIndex: teamIdx, playerName: best.Name, slotIndex: openSlotIdx };
+         }
+       }
+     } else {
+       const roster = aiRosters[teamIdx] || [];
+       const best = aiBestPick(availPlayers, roster, aiTendencies[teamIdx]);
+       if (best) {
+         aiRosters[teamIdx] = [...roster, best];
+         availPlayers = availPlayers.filter(p => p.Name !== best.Name);
+         newPicks[pick] = { teamIndex: teamIdx, playerName: best.Name, slotIndex: roster.length };
+       }
+     }
+     pick++;
+   }
+
+   if (gameMode === 'multiplayer' && lobbyCode) {
+     const updates = { currentPick: order.length };
+     Object.entries(newPicks).forEach(([i, p]) => { updates[`picks/${i}`] = p; });
+     update(ref(db, `lobbies/${lobbyCode}`), updates);
+   } else {
+     setMyLineup(lineup);
+     setAiTeams(aiRosters);
+     setPlayers(availPlayers);
+     setCurrentPick(order.length);
+     setDraftTurn(1);
+     setPickingPhase(false);
+   }
+ };
+
+ // Draft timer — one interval per turn. Resets to a full TIMER_SECONDS when the
+ // user's turn begins and auto-picks once at zero. Using a local counter (not the
+ // timeLeft state) avoids the stale-state race that made the next turn auto-pick
+ // instantly after a timeout. Every turn always gets the full clock.
+ useEffect(() => {
+ if (!timerEnabled || draftTurn !== 0 || draftFinished || draftCountdown !== null) return;
+ setTimeLeft(TIMER_SECONDS);
+ let remaining = TIMER_SECONDS;
+ const id = setInterval(() => {
+ remaining -= 1;
+ setTimeLeft(remaining);
+ if (remaining > 0) return;
+ clearInterval(id);
+ // Auto-pick: best available player into the first open slot it fits
+ const openSlot = myLineup.findIndex(s => s === null);
+ if (openSlot === -1) return;
+ const slotPos = LINEUP_SLOTS[openSlot];
+ const eligible = players.filter(p => canFillSlot(p, slotPos));
+ const autoPick = (eligible.length > 0 ? eligible : players)[0];
+ if (!autoPick) return;
+ if (gameMode === 'multiplayer' && lobbyCode) {
+ const fbPick = lobbyData?.currentPick ?? 0;
+ setPendingPlayer(null); setDraftTurn(1); setPickingPhase(false);
+ update(ref(db, `lobbies/${lobbyCode}`), {
+ currentPick: fbPick + 1,
+ [`picks/${fbPick}`]: { teamIndex: userTeamIndex, playerName: autoPick.Name, slotIndex: openSlot },
+ });
+ } else {
+ const newLineup = [...myLineup];
+ newLineup[openSlot] = autoPick;
+ setMyLineup(newLineup);
+ setPlayers(prev => prev.filter(p => p.Name !== autoPick.Name));
+ setCurrentPick(pc => pc + 1);
+ setDraftTurn(1);
+ setPickingPhase(false);
+ setPendingPlayer(null);
+ }
+ }, 1000);
+ return () => clearInterval(id);
+ }, [draftTurn, draftCountdown, timerEnabled, draftFinished]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // My team context — derived once per render, shared across all post-draft panels
+ const myAbbr = userTeamIndex !== null ? teamAbbreviations[userTeamIndex] : null;
+ const myTeamColor = myAbbr ? (TEAM_COLORS[myAbbr] || '#222') : '#222';
+ // Human opponents (multiplayer) — used to subtly acknowledge their teams
+ // throughout the standings and playoff bracket.
+ const opponentInfo = gameMode === 'multiplayer'
+   ? Object.values(lobbyData?.players || {})
+       .filter(p => p.teamIndex >= 0 && p.teamIndex !== userTeamIndex)
+       .map(p => ({ abbr: teamAbbreviations[p.teamIndex], name: p.name }))
+   : [];
+ const opponentAbbrSet = new Set(opponentInfo.map(o => o.abbr));
+ const opponentNameOf = (abbr) => opponentInfo.find(o => o.abbr === abbr)?.name;
+ const myProj = myAbbr ? projections.find(t => t.abbr === myAbbr) : null;
+ const myWins = myProj?.wins ?? '—';
+ const myLosses = myProj ? 82 - myProj.wins : '—';
+ const myFinish = myProj?.finish ?? '—';
+ const myInEast = myAbbr ? EAST_TEAMS.has(myAbbr) : false;
+ const myConfTeams = myAbbr
+ ? projections.filter(t => (myInEast ? EAST_TEAMS : WEST_TEAMS).has(t.abbr)).sort((a, b) => b.wins - a.wins)
+ : [];
+ const myConfSeed = myAbbr ? myConfTeams.findIndex(t => t.abbr === myAbbr) + 1 : 0;
+ const mySeedSfx = myConfSeed === 1 ? 'st' : myConfSeed === 2 ? 'nd' : myConfSeed === 3 ? 'rd' : 'th';
+ const myConfLabel = myConfSeed > 0 ? `${myConfSeed}${mySeedSfx} seed in the ${myInEast ? 'East' : 'West'}` : '';
+
+ // Compute projections exactly once when draft finishes (stable across re-renders)
+ useEffect(() => {
+ if (!draftFinished || projections.length > 0) return;
+ const allRosters = [
+ { abbr: teamAbbreviations[userTeamIndex], roster: myLineup.filter(Boolean) },
+ ...aiTeams
+ .filter((_, i) => i !== userTeamIndex)
+ .map((rt, i) => ({
+ abbr: teamAbbreviations[i < userTeamIndex ? i : i + 1],
+ roster: rt,
+ })),
+ ];
+ // In multiplayer, simSalt is the shared lobby salt (synced via Firebase) so
+ // every client simulates the identical season. Solo generates its own.
+ const salt = gameMode === 'multiplayer' ? (lobbyData?.simSalt ?? simSalt) : Math.floor(Math.random() * 1_000_000);
+ const withWins = simulateWins(allRosters, salt);
+ withWins.sort((a, b) => b.wins - a.wins);
+ withWins.forEach((t, i) => { t.finish = i + 1; });
+ setProjections(withWins);
+ setSimSalt(salt);
+ }, [draftFinished]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // Build the full playoff bracket — deterministic given projections + simSalt,
+ // so every client produces the identical bracket. Returns the playoffData object.
+ const buildPlayoffs = () => {
+   if (!projections.length) return null;
+   const rMap = {};
+   projections.forEach(t => { rMap[t.abbr] = t.rating; });
+   const getRoster = (abbr) => {
+     if (abbr === teamAbbreviations[userTeamIndex]) return myRoster;
+     return aiTeams[teamAbbreviations.indexOf(abbr)] || [];
+   };
+   const seedFn = (conf) => projections.filter(t => conf.has(t.abbr)).sort((a,b) => b.wins - a.wins).slice(0,8);
+   const eSeeds = seedFn(EAST_TEAMS);
+   const wSeeds = seedFn(WEST_TEAMS);
+   const allPlayoffAbbrs = [...eSeeds, ...wSeeds].map(t => t.abbr);
+   const momentum = generatePlayoffMomentum(allPlayoffAbbrs, simSalt);
+   const sim = (h, a) => simulateSeries(h, a, rMap[h], rMap[a], momentum, simSalt);
+   const r1 = (seeds) => [
+     sim(seeds[0].abbr, seeds[7].abbr),
+     sim(seeds[1].abbr, seeds[6].abbr),
+     sim(seeds[2].abbr, seeds[5].abbr),
+     sim(seeds[3].abbr, seeds[4].abbr),
+   ];
+   const eR1 = r1(eSeeds), wR1 = r1(wSeeds);
+   const r2 = (r1res) => [
+     sim(r1res[0].winner, r1res[3].winner),
+     sim(r1res[1].winner, r1res[2].winner),
+   ];
+   const eR2 = r2(eR1), wR2 = r2(wR1);
+   const eCF = sim(eR2[0].winner, eR2[1].winner);
+   const wCF = sim(wR2[0].winner, wR2[1].winner);
+   const finals = sim(eCF.winner, wCF.winner);
+   const champRoster = getRoster(finals.winner);
+   const mvpPlayer = champRoster.filter(Boolean).map(p => {
+     const s = deriveStats(p) || {};
+     return { p, score: (s.pts||0)*1.1 + (s.ast||0)*0.6 + (s.reb||0)*0.4 + (_srand(_nameHash(p.Name + 'finalsmvp' + String(simSalt)), 0) - 0.2) * 6 };
+   }).sort((a,b) => b.score - a.score)[0]?.p || null;
+   return { eSeeds, wSeeds, eR1, wR1, eR2, wR2, eCF, wCF, finals, mvp: mvpPlayer, champion: finals.winner };
+ };
+
+ // When a client enters the playoffs (e.g. pulled in by the synced showPlayoffs
+ // flag) without a bracket, build it locally — deterministic, so it matches.
+ useEffect(() => {
+   if (!showPlayoffs || playoffData || !projections.length) return;
+   const pd = buildPlayoffs();
+   if (pd) { setPlayoffData(pd); setPlayoffPhase(0); }
+ }, [showPlayoffs, projections.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // Save season to history when playoffs complete
+ useEffect(() => {
+   if (!playoffData || playoffPhase < 4 || !playoffData.finals?.winner || historySaved) return;
+   const { finals, champion } = playoffData;
+   const myEntry = projections.find(p => p.abbr === teamAbbreviations[userTeamIndex]);
+   if (!myEntry) return;
+   const star = myLineup.filter(Boolean).sort((a,b) => b.Overall - a.Overall)[0];
+   const userInPlayoffs = playoffData.eSeeds.concat(playoffData.wSeeds).some(s => s.abbr === teamAbbreviations[userTeamIndex]);
+   let playoffResult = 'Missed Playoffs';
+   const abbr = teamAbbreviations[userTeamIndex];
+   // Series objects use .home/.away (not .teamA/.teamB). Walk the rounds from
+   // deepest to shallowest and label by the furthest round the team appeared in.
+   const inSeries = (s) => s && (s.home === abbr || s.away === abbr);
+   if (champion === abbr) playoffResult = 'Champion';
+   else if (inSeries(finals)) playoffResult = 'Finals';
+   else if (inSeries(playoffData.eCF) || inSeries(playoffData.wCF)) playoffResult = 'Conf Finals';
+   else if ([...(playoffData.eR2 || []), ...(playoffData.wR2 || [])].some(inSeries)) playoffResult = 'Second Round';
+   else if (userInPlayoffs) playoffResult = 'First Round';
+   const run = { username,
+     id: Date.now(),
+     date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+     teamAbbr: abbr,
+     teamName: TEAM_NAMES[abbr],
+     wins: myEntry.wins,
+     losses: 82 - myEntry.wins,
+     confSeed: myConfSeed,
+     playoffResult,
+     champion,
+     userWon: champion === abbr,
+     starName: star?.Name || '',
+     lineup: myLineup.filter(Boolean).map(p => p.Name),
+   };
+   setSeasonHistory(prev => {
+     const next = [run, ...prev].slice(0, 20);
+     try { localStorage.setItem('my5_season_history', JSON.stringify(next)); } catch {}
+     return next;
+   });
+   setHistorySaved(true);
+ }, [playoffPhase, playoffData, historySaved]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // Multiplayer: initialize draft when status becomes 'drafting'
+ useEffect(() => {
+   if (gameMode !== 'multiplayer' || lobbyData?.status !== 'drafting') return;
+   if (draftReady) return; // already initialized
+   // Reset any stale roster + season/playoff state from a previous game
+   setAiTeams(Array.from({ length: 30 }, () => []));
+   setMyLineup([null, null, null, null, null]);
+   setPlayers(allPlayersRef.current.length ? [...allPlayersRef.current] : []);
+   setCurrentPick(0);
+   setPendingPlayer(null);
+   setMovingSlot(null);
+   setPickingPhase(false);
+   setShowSummary(false);
+   setShowStandings(false);
+   setShowPlayoffs(false);
+   setProjections([]);
+   setPlayoffData(null);
+   setPlayoffPhase(0);
+   setChampModalOpen(false);
+   setChampModalDismissed(false);
+   setElimToastDismissed(false);
+   setHistorySaved(false);
+   setDraftOrder(lobbyData.fullOrder || []);
+   setBaseDraftOrder(lobbyData.draftOrder || []);
+   setAiTendencies(lobbyData.aiTendencies || generateTendencies());
+   if (lobbyData.simSalt) setSimSalt(lobbyData.simSalt);
+   setTimerEnabled(true);       // 30s pick clock in multiplayer
+   setDraftCountdown(5);        // 5s countdown before the draft begins
+   lastAiPickRef.current = -1;  // reset host AI-pick dedupe for the new draft
+   setDraftReady(true);
+ }, [lobbyData?.status, gameMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // 5-second pre-draft countdown — ticks down, then picks begin
+ useEffect(() => {
+   if (draftCountdown === null) return;
+   if (draftCountdown <= 0) { setDraftCountdown(null); return; }
+   const id = setTimeout(() => setDraftCountdown(c => c - 1), 1000);
+   return () => clearTimeout(id);
+ }, [draftCountdown]);
+
+ // Shared helper: rebuild all state from Firebase picks up to fbPick
+ const rebuildFromPicks = (fbPick, picks, fullOrder, all) => {
+   const newAiTeams = Array.from({ length: 30 }, () => []);
+   const myRosterArr = [];
+   const pickedNames = new Set();
+   for (let i = 0; i < fbPick; i++) {
+     const pick = picks[i];
+     if (!pick) continue;
+     const player = all.find(p => p.Name === pick.playerName);
+     if (!player) continue;
+     pickedNames.add(pick.playerName);
+     if (pick.teamIndex === userTeamIndex) {
+       myRosterArr.push(player);
+     } else {
+       newAiTeams[pick.teamIndex].push(player);
+     }
+   }
+   // Build my lineup positionally (same as every other team) so players land in
+   // sensible slots regardless of pick order — no guard at center, etc.
+   const newMyLineup = buildSlots(myRosterArr);
+   const available = all.filter(p => !pickedNames.has(p.Name));
+   const isMyTurn = fullOrder[fbPick] === userTeamIndex;
+   setAiTeams(newAiTeams);
+   setMyLineup(newMyLineup);
+   setPlayers(available);
+   setCurrentPick(fbPick);
+   setDraftTurn(isMyTurn ? 0 : 1);
+   setPendingPlayer(null);
+   if (isMyTurn) setPickingPhase(false);
+ };
+
+ // Multiplayer: mirror Firebase instantly on every client. No local timers, so
+ // no background-tab throttling and no host/guest speed mismatch. The draft's
+ // visible pace is set entirely by how fast the host writes picks to Firebase
+ // (150ms per AI pick when live; all-at-once for sim → instant on both screens).
+ useEffect(() => {
+   if (gameMode !== 'multiplayer' || !draftReady || !lobbyData) return;
+   if (lobbyData.status !== 'drafting') return;
+   const all = allPlayersRef.current;
+   if (!all.length) return;
+   rebuildFromPicks(lobbyData.currentPick || 0, lobbyData.picks || {}, lobbyData.fullOrder || [], all);
+ }, [lobbyData?.currentPick, lobbyData?.status, draftReady, userTeamIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // Multiplayer: host drives AI picks at a steady 150ms. The metronome is a Web
+ // Worker (below) whose timer isn't throttled when the host tab is backgrounded,
+ // so the pace stays smooth even if the guest goes fullscreen over it. On each
+ // tick this writes exactly ONE AI pick, deduped against Firebase lag via
+ // lastAiPickRef so a tick that fires before Firebase reflects the last write
+ // doesn't double-write. Assigned every render so it always sees fresh state.
+ aiTickRef.current = () => {
+   if (gameMode !== 'multiplayer' || !draftReady || draftCountdown !== null) return;
+   if (lobbyPlayerId !== lobbyData?.host || lobbyData?.status !== 'drafting') return;
+   const fullOrder = lobbyData.fullOrder || [];
+   const fbPick = lobbyData.currentPick || 0;
+   if (fbPick >= fullOrder.length) return;
+   if (fbPick <= lastAiPickRef.current) return; // already wrote this pick; wait for sync
+   const teamIdx = fullOrder[fbPick];
+   // If it's a human's turn: wait for them UNLESS they've disconnected, in which
+   // case the host auto-drafts for them so the draft never stalls on a dropped
+   // player. (An online-but-idle player is covered by the stall-guard below.)
+   if (new Set(lobbyData.humanTeams || []).has(teamIdx)) {
+     const owner = Object.values(lobbyData.players || {}).find(p => p.teamIndex === teamIdx);
+     if (!owner || owner.online !== false) return; // online human — wait for their pick
+   }
+   const all = allPlayersRef.current;
+   if (!all.length) return;
+   const tendencies = lobbyData.aiTendencies;
+   if (!tendencies || tendencies.length < 30) return;
+   const picks = lobbyData.picks || {};
+   const pickedNames = new Set(Object.values(picks).map(p => p.playerName));
+   const available = all.filter(p => !pickedNames.has(p.Name));
+   const roster = Object.values(picks)
+     .filter(p => p.teamIndex === teamIdx)
+     .map(p => all.find(pl => pl.Name === p.playerName))
+     .filter(Boolean);
+   const best = aiBestPick(available, roster, tendencies[teamIdx]);
+   if (!best) return;
+   lastAiPickRef.current = fbPick;
+   update(ref(db, `lobbies/${lobbyCode}`), {
+     currentPick: fbPick + 1,
+     [`picks/${fbPick}`]: { teamIndex: teamIdx, playerName: best.Name, slotIndex: roster.length },
+   });
+ };
+
+ // Worker metronome — ticks every 150ms even when the tab is backgrounded.
+ useEffect(() => {
+   if (typeof Worker === 'undefined') return;
+   const code = `let id=null;onmessage=(e)=>{if(e.data==='start'){if(!id)id=setInterval(()=>postMessage(0),150);}else{clearInterval(id);id=null;}};`;
+   const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+   const worker = new Worker(url);
+   worker.onmessage = () => { if (aiTickRef.current) aiTickRef.current(); };
+   worker.postMessage('start');
+   return () => { worker.postMessage('stop'); worker.terminate(); URL.revokeObjectURL(url); };
+ }, []);
+
+ // Host stall-guard: if it's a human's turn and the pick hasn't advanced within
+ // the pick clock + a buffer (their tab froze, lost connection without firing
+ // onDisconnect, etc.), the host auto-drafts for them so the draft can't hang.
+ useEffect(() => {
+   if (gameMode !== 'multiplayer' || !draftReady || draftCountdown !== null) return;
+   if (lobbyPlayerId !== lobbyData?.host || lobbyData?.status !== 'drafting') return;
+   const fullOrder = lobbyData.fullOrder || [];
+   const fbPick = lobbyData.currentPick || 0;
+   if (fbPick >= fullOrder.length) return;
+   const teamIdx = fullOrder[fbPick];
+   if (!new Set(lobbyData.humanTeams || []).has(teamIdx)) return; // AI turn → aiTick handles it
+
+   const timer = setTimeout(async () => {
+     const snap = await get(ref(db, `lobbies/${lobbyCode}`));
+     if (!snap.exists()) return;
+     const latest = snap.val();
+     if (latest.status !== 'drafting' || (latest.currentPick || 0) !== fbPick) return; // they picked
+     const all = allPlayersRef.current;
+     const pickedNames = new Set(Object.values(latest.picks || {}).map(p => p.playerName));
+     const available = all.filter(p => !pickedNames.has(p.Name));
+     const roster = Object.values(latest.picks || {})
+       .filter(p => p.teamIndex === teamIdx)
+       .map(p => all.find(pl => pl.Name === p.playerName))
+       .filter(Boolean);
+     const best = aiBestPick(available, roster, (latest.aiTendencies || [])[teamIdx]);
+     if (best) {
+       update(ref(db, `lobbies/${lobbyCode}`), {
+         currentPick: fbPick + 1,
+         [`picks/${fbPick}`]: { teamIndex: teamIdx, playerName: best.Name, slotIndex: roster.length, auto: true },
+       });
+     }
+   }, TIMER_SECONDS * 1000 + 6000); // pick clock + 6s grace
+   return () => clearTimeout(timer);
+ }, [lobbyData?.currentPick, lobbyData?.status, draftReady, draftCountdown]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // Click player in pool
+ const handlePoolClick = (player) => {
+ if (draftCountdown !== null) return; // draft hasn't started yet
+ if (draftTurn !== 0 || myRoster.length >= 5) return;
+ setMovingSlot(null);
+ setPendingPlayer((prev) => (prev?.Name === player.Name ? null : player));
+ };
+
+ // Click a lineup slot
+ const handleSlotClick = (slotIndex) => {
+ if (draftCountdown !== null) return; // draft hasn't started yet
+ if (draftTurn !== 0) return;
+
+ // Place pending player from pool — only into empty slots
+ if (pendingPlayer) {
+ if (myLineup[slotIndex]) return; // slot occupied, can't replace a drafted player
+ // Multiplayer: only write to Firebase — rebuild effect handles local state
+ if (gameMode === 'multiplayer' && lobbyCode) {
+   const fbPick = lobbyData?.currentPick ?? 0;
+   setPendingPlayer(null);
+   setDraftTurn(1);
+   setPickingPhase(false);
+   update(ref(db, `lobbies/${lobbyCode}`), {
+     currentPick: fbPick + 1,
+     [`picks/${fbPick}`]: { teamIndex: userTeamIndex, playerName: pendingPlayer.Name, slotIndex }
+   });
+   return;
+ }
+ // Solo: update local state
+ const newLineup = [...myLineup];
+ newLineup[slotIndex] = pendingPlayer;
+ setMyLineup(newLineup);
+ setPlayers((prev) => prev.filter((p) => p.Name !== pendingPlayer.Name));
+ setPendingPlayer(null);
+ setCurrentPick((pc) => pc + 1);
+ setDraftTurn(1);
+ setPickingPhase(false);
+ return;
+ }
+
+ // Pick up an existing player to move
+ if (myLineup[slotIndex]) {
+ setMovingSlot((prev) => (prev === slotIndex ? null : slotIndex));
+ return;
+ }
+
+ // Drop moving player into empty slot
+ if (movingSlot !== null) {
+ const newLineup = [...myLineup];
+ newLineup[slotIndex] = newLineup[movingSlot];
+ newLineup[movingSlot] = null;
+ setMyLineup(newLineup);
+ setMovingSlot(null);
+ }
+ };
+
+ // Swap two filled slots
+ const handleSlotSwap = (slotIndex) => {
+ if (movingSlot === null || movingSlot === slotIndex) return;
+ const newLineup = [...myLineup];
+ [newLineup[movingSlot], newLineup[slotIndex]] = [newLineup[slotIndex], newLineup[movingSlot]];
+ setMyLineup(newLineup);
+ setMovingSlot(null);
+ };
+
+ const categoryFilters = ['All', 'Guard', 'Forward', 'Center'];
+
+ // ── Render ──────────────────────────────────────────────────────────────────
+
+ return (
+ <div style={{ padding: '1rem', fontFamily: 'sans-serif' }}>
+
+ {/* Name Modal */}
+ {showNameModal && (
+   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+     <div style={{ background: '#fff', borderRadius: '20px', padding: '2.2rem 2rem', maxWidth: '340px', width: '90%', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center' }}>
+       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '1.2rem', border: '1px solid #eee' }}>
+         <span style={{ fontSize: '0.9rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span>
+       </div>
+       <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#111', marginBottom: '0.35rem', letterSpacing: '-0.01em' }}>{username ? 'Edit username' : 'Pick a username'}</div>
+       <div style={{ fontSize: '0.72rem', color: '#999', marginBottom: '1.4rem', fontWeight: '500', lineHeight: 1.5 }}>Your username will be attached to your season history so you can track your runs</div>
+       <input
+         autoFocus
+         value={nameInput}
+         onChange={e => setNameInput(e.target.value)}
+         onKeyDown={e => {
+           if (e.key === 'Enter' && nameInput.trim()) {
+             const name = nameInput.trim();
+             setUsername(name);
+             localStorage.setItem('my5_username', name);
+             setShowNameModal(false);
+           }
+         }}
+         placeholder="Enter a username..."
+         style={{ width: '100%', padding: '0.7rem 1rem', borderRadius: '10px', border: '1.5px solid #e0e0e0', fontSize: '0.9rem', fontWeight: '700', outline: 'none', boxSizing: 'border-box', marginBottom: '0.75rem', textAlign: 'center' }}
+       />
+       <button
+         onClick={() => {
+           const name = nameInput.trim() || 'GM';
+           setUsername(name);
+           localStorage.setItem('my5_username', name);
+           setShowNameModal(false);
+         }}
+         style={{ width: '100%', padding: '0.7rem', borderRadius: '10px', background: 'linear-gradient(135deg, #1c1c1c 0%, #555 50%, #e8e8e8 100%)', border: 'none', color: '#fff', fontSize: '0.85rem', fontWeight: '800', cursor: 'pointer', letterSpacing: '0.04em', textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}
+       >
+         Let's Go
+       </button>
+     </div>
+   </div>
+ )}
+ {/* Sim Draft confirmation modal */}
+ {showSimConfirm && (
+ <div style={{
+   position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000,
+   background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+ }} onClick={() => setShowSimConfirm(false)}>
+   <div onClick={e => e.stopPropagation()} style={{
+     background: '#fff', borderRadius: '14px', padding: '1.8rem 2rem',
+     maxWidth: '340px', width: '90%', boxShadow: '0 12px 40px rgba(0,0,0,0.22)',
+     display: 'flex', flexDirection: 'column', gap: '1rem',
+   }}>
+     <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#111' }}>Sim Entire Draft?</div>
+     <div style={{ fontSize: '0.82rem', color: '#555', lineHeight: 1.6 }}>
+       This will <strong>auto-pick every remaining slot</strong> for you and all other teams instantly — you won't get to choose your players manually.
+     </div>
+     <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
+       <button onClick={() => setShowSimConfirm(false)} style={{
+         fontSize: '0.78rem', fontWeight: '700', padding: '7px 18px', borderRadius: '8px',
+         border: '1px solid #ddd', background: '#f5f5f5', cursor: 'pointer', color: '#555',
+       }}>Cancel</button>
+       <button onClick={() => { setShowSimConfirm(false); simEntireDraft(); }} style={{
+         fontSize: '0.78rem', fontWeight: '800', padding: '7px 18px', borderRadius: '8px',
+         border: 'none', cursor: 'pointer',
+         background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
+         color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+       }}>Yes, Sim It</button>
+     </div>
+   </div>
+ </div>
+ )}
+
+ <style>{`
+ @keyframes pulse {
+ 0%, 100% { opacity: 1; transform: scale(1); }
+ 50% { opacity: 0.8; transform: scale(1.04); }
+ }
+ @keyframes fadeUp {
+ from { opacity: 0; transform: translateY(18px); }
+ to { opacity: 1; transform: translateY(0); }
+ }
+ @keyframes slideUp {
+ from { opacity: 0; transform: translateY(100%); }
+ to { opacity: 1; transform: translateY(0); }
+ }
+ * { box-sizing: border-box; }
+
+ /* ── Mobile ── */
+ @media (max-width: 700px) {
+ /* Global */
+ body { font-size: 14px; }
+ div[style*="padding: 1rem"] { padding: 0.5rem !important; }
+
+ /* Team selection */
+ .team-grid { grid-template-columns: repeat(3, 1fr) !important; }
+
+ /* Draft board */
+ .draft-board { grid-template-columns: repeat(2, 1fr) !important; }
+
+ /* Picking screen */
+ .draft-layout { flex-direction: column !important; }
+ .draft-pool { max-height: 260px !important; overflow-y: auto; }
+
+ /* Your Season */
+ .season-grid { grid-template-columns: 1fr !important; }
+ .season-star { min-height: 240px !important; }
+ .season-right { grid-template-columns: 1fr !important; }
+
+ /* Around the League */
+ .standings-grid { grid-template-columns: 1fr !important; }
+ .standings-cols { display: block !important; }
+ .all-nba-grid { grid-template-columns: 1fr !important; }
+ .h2h-teams { flex-direction: column !important; }
+ .h2h-center { width: 100% !important; border-left: none !important; border-right: none !important; border-top: 1px solid #ececec; border-bottom: 1px solid #ececec; flex-direction: row !important; justify-content: space-around; padding: 0.6rem 1rem !important; }
+
+ /* Playoffs */
+ .bracket-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 0.5rem; }
+ .playoff-header { flex-wrap: wrap !important; gap: 0.5rem !important; }
+ .matchup-card { max-width: 100% !important; margin: 0 0 0.9rem !important; }
+ .finals-mvp { width: 260px !important; height: 95px !important; margin-top: -6rem !important; }
+
+ /* Champ modal */
+ .champ-card { flex-direction: column !important; }
+ .champ-card > div { border-right: none !important; border-bottom: 1px solid rgba(0,0,0,0.08) !important; }
+ }
+ `}</style>
+
+ {/* Mode Selection */}
+ {userTeamIndex === null && gameMode === null ? (
+ <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', paddingTop: '12vh' }}>
+ <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem', textAlign: 'center', width: '100%', maxWidth: '560px', padding: '2rem', gap: '1.5rem', textAlign: 'center' }}>
+   <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '4px 12px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '0.5rem', border: '1px solid #eee' }}>
+     <span style={{ fontSize: '1rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span>
+   </div>
+   {username && <div style={{ fontSize: '0.72rem', fontWeight: '700', color: 'rgba(255,255,255,0.75)', letterSpacing: '0.05em' }}>Welcome back, <span style={{ color: '#fff', fontWeight: '900' }}>{username}</span></div>}
+   <div style={{ fontSize: '1.8rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1.1, textShadow: '0 1px 6px rgba(0,0,0,0.2)' }}>How do you want to play?</div>
+   <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: '500px' }}>
+     {/* Solo */}
+     <div onClick={() => setGameMode('solo')} style={{ flex: 1, minWidth: '200px', cursor: 'pointer', background: '#fff', border: '2px solid #e8e8e8', borderRadius: '16px', padding: '1.8rem 1.5rem', textAlign: 'left', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', transition: 'border-color 0.15s, box-shadow 0.15s' }}
+       onMouseEnter={e => { e.currentTarget.style.borderColor = '#aaa'; e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.12)'; }}
+       onMouseLeave={e => { e.currentTarget.style.borderColor = '#e8e8e8'; e.currentTarget.style.boxShadow = '0 2px 12px rgba(0,0,0,0.06)'; }}>
+       <div style={{ fontSize: '1rem', fontWeight: '900', color: '#111', marginBottom: '0.3rem', fontFamily: "'Arial Black', Impact, sans-serif" }}>Solo</div>
+       <div style={{ fontSize: '0.68rem', color: '#888', fontWeight: '600', lineHeight: 1.5 }}>Draft your team against 29 AI GMs. Sim the full season and chase a ring.</div>
+       <div style={{ marginTop: '1rem', display: 'inline-block', fontSize: '0.65rem', fontWeight: '800', color: '#555', background: '#f5f5f5', padding: '3px 10px', borderRadius: '20px' }}>1 player</div>
+     </div>
+     {/* Multiplayer */}
+     <div onClick={() => { setGameMode('multiplayer'); setLobbyScreen('home'); setLobbyJoinInput(''); setLobbyError(''); }} style={{ flex: 1, minWidth: '200px', cursor: 'pointer', background: '#fff', border: '2px solid #e8e8e8', borderRadius: '16px', padding: '1.8rem 1.5rem', textAlign: 'left', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', transition: 'border-color 0.15s, box-shadow 0.15s', position: 'relative' }}
+       onMouseEnter={e => { e.currentTarget.style.borderColor = '#aaa'; e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.12)'; }}
+       onMouseLeave={e => { e.currentTarget.style.borderColor = '#e8e8e8'; e.currentTarget.style.boxShadow = '0 2px 12px rgba(0,0,0,0.06)'; }}>
+       <div style={{ fontSize: '1rem', fontWeight: '900', color: '#111', marginBottom: '0.3rem', fontFamily: "'Arial Black', Impact, sans-serif" }}>Multiplayer</div>
+       <div style={{ fontSize: '0.68rem', color: '#888', fontWeight: '600', lineHeight: 1.5 }}>Create a room, share a code, draft live against your friends. 30-sec clock included.</div>
+       <div style={{ marginTop: '1rem', display: 'inline-block', fontSize: '0.65rem', fontWeight: '800', color: '#555', background: '#f5f5f5', padding: '3px 10px', borderRadius: '20px' }}>2–4 players</div>
+     </div>
+   </div>
+ </div>
+ </div>
+ ) : null}
+
+ {/* Multiplayer Lobby */}
+ {gameMode === 'multiplayer' && lobbyCode === null && (
+   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+     <div style={{ background: '#fff', borderRadius: '20px', padding: '2rem', width: '100%', maxWidth: '420px', boxShadow: '0 8px 40px rgba(0,0,0,0.15)' }}>
+       <button onClick={() => { setGameMode('solo'); setLobbyScreen(null); setLobbyError(''); }} style={{ fontSize: '0.65rem', fontWeight: '700', color: '#aaa', background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: '1.25rem' }}>← Back</button>
+       <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#111', marginBottom: '0.25rem' }}>Multiplayer</div>
+       <div style={{ fontSize: '0.7rem', color: '#999', fontWeight: '600', marginBottom: '1.5rem' }}>Draft live against your friends</div>
+       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+         {/* Create */}
+         <div style={{ border: '1.5px solid #e8e8e8', borderRadius: '12px', padding: '1rem 1.1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
+           <div>
+             <div style={{ fontSize: '0.82rem', fontWeight: '900', color: '#111', marginBottom: '2px' }}>Create a Lobby</div>
+             <div style={{ fontSize: '0.65rem', color: '#bbb', fontWeight: '600' }}>You host — share the code with friends</div>
+           </div>
+           <button onClick={createLobby} style={{ padding: '0.5rem 1rem', borderRadius: '8px', background: '#111', color: '#fff', fontWeight: '800', fontSize: '0.75rem', border: 'none', cursor: 'pointer', flexShrink: 0 }}>Create →</button>
+         </div>
+         {/* Join */}
+         <div style={{ border: '1.5px solid #e8e8e8', borderRadius: '12px', padding: '1rem 1.1rem' }}>
+           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', marginBottom: '0.6rem' }}>
+             <div>
+               <div style={{ fontSize: '0.82rem', fontWeight: '900', color: '#111', marginBottom: '2px' }}>Join a Friend's Lobby</div>
+               <div style={{ fontSize: '0.65rem', color: '#bbb', fontWeight: '600' }}>Enter the code they sent you</div>
+             </div>
+           </div>
+           <div style={{ display: 'flex', gap: '0.5rem' }}>
+             <input value={lobbyJoinInput} onChange={e => { setLobbyJoinInput(e.target.value); setLobbyError(''); }} placeholder="" maxLength={6} style={{ flex: 1, padding: '0.5rem 0.75rem', borderRadius: '8px', border: '1.5px solid #e0e0e0', fontSize: '0.85rem', fontWeight: '700', outline: 'none', textTransform: 'uppercase', letterSpacing: '0.1em' }} />
+             <button onClick={joinLobby} style={{ padding: '0.5rem 1rem', borderRadius: '8px', background: '#111', color: '#fff', fontWeight: '800', fontSize: '0.75rem', border: 'none', cursor: 'pointer' }}>Join →</button>
+           </div>
+           {lobbyError && <div style={{ marginTop: '0.5rem', fontSize: '0.7rem', color: '#e03', fontWeight: '700' }}>{lobbyError}</div>}
+         </div>
+       </div>
+     </div>
+   </div>
+ )}
+
+ {/* Lobby Waiting Room */}
+ {gameMode === 'multiplayer' && lobbyCode !== null && (!lobbyData || lobbyData.status === 'waiting') && (
+   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+     <div style={{ background: '#fff', borderRadius: '20px', padding: '2rem', width: '100%', maxWidth: '420px', boxShadow: '0 8px 40px rgba(0,0,0,0.15)', minHeight: '300px' }}>
+       <button onClick={leaveLobby} style={{ fontSize: '0.65rem', fontWeight: '700', color: '#aaa', background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: '1.25rem' }}>← Back</button>
+       {!lobbyData ? (
+         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '200px', fontSize: '0.75rem', color: '#ccc', fontWeight: '700' }}>Connecting...</div>
+       ) : (
+         <>
+         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
+           <div>
+             <div style={{ fontSize: '0.6rem', fontWeight: '800', color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '4px' }}>Lobby Code</div>
+             <div style={{ fontSize: '2rem', fontWeight: '900', color: '#111', letterSpacing: '0.15em', lineHeight: 1 }}>{lobbyCode}</div>
+             <div style={{ fontSize: '0.65rem', color: '#bbb', fontWeight: '600', marginTop: '4px' }}>Share this with your friends</div>
+           </div>
+           <button onClick={() => { navigator.clipboard.writeText(lobbyCode); setLobbyCopied(true); setTimeout(() => setLobbyCopied(false), 1500); }} style={{ fontSize: '0.65rem', fontWeight: '800', background: lobbyCopied ? '#111' : '#f5f5f5', border: 'none', borderRadius: '8px', padding: '6px 12px', cursor: 'pointer', color: lobbyCopied ? '#fff' : '#555', transition: 'all 0.2s' }}>{lobbyCopied ? 'Copied!' : 'Copy'}</button>
+         </div>
+         <div style={{ fontSize: '0.6rem', fontWeight: '800', color: '#555', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '8px' }}>Players ({Object.keys(lobbyData.players || {}).length})</div>
+         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '1.5rem' }}>
+           {Object.entries(lobbyData.players || {}).map(([pid, p]) => (
+             <div key={pid} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0.6rem 0.75rem', background: '#f9f9f9', borderRadius: '8px' }}>
+               <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#3c3', flexShrink: 0 }} />
+               <span style={{ fontSize: '0.85rem', fontWeight: '800', color: '#111' }}>{p.name}</span>
+               {pid === lobbyData.host && <span style={{ fontSize: '0.55rem', fontWeight: '800', color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.08em', marginLeft: 'auto' }}>HOST</span>}
+               {pid === lobbyPlayerId && pid !== lobbyData.host && <span style={{ fontSize: '0.55rem', fontWeight: '800', color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.08em', marginLeft: 'auto' }}>YOU</span>}
+             </div>
+           ))}
+         </div>
+         {lobbyPlayerId === lobbyData.host ? (
+           <button onClick={startLobbyDraft} disabled={Object.keys(lobbyData.players || {}).length < 2} style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', background: Object.keys(lobbyData.players || {}).length < 2 ? '#ddd' : '#111', color: Object.keys(lobbyData.players || {}).length < 2 ? '#aaa' : '#fff', fontWeight: '900', fontSize: '0.85rem', border: 'none', cursor: Object.keys(lobbyData.players || {}).length < 2 ? 'not-allowed' : 'pointer' }}>
+             {Object.keys(lobbyData.players || {}).length < 2 ? 'Waiting for players...' : 'Start Draft →'}
+           </button>
+         ) : (
+           <div style={{ textAlign: 'center', fontSize: '0.75rem', fontWeight: '700', color: '#aaa', padding: '0.75rem' }}>Waiting for host to start...</div>
+         )}
+         </>
+       )}
+     </div>
+   </div>
+ )}
+
+ {/* Multiplayer Team Selection */}
+ {gameMode === 'multiplayer' && lobbyData?.status === 'team_selection' && userTeamIndex === null && (
+   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', overflowY: 'auto', padding: '1.5rem' }}>
+     <div style={{ maxWidth: '900px', margin: '0 auto' }}>
+       <div style={{ marginBottom: '1rem', background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)', borderRadius: '10px', padding: '0.55rem 1rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+         <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0 }}><span style={{ fontSize: '0.78rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
+         <div style={{ width: '1px', height: '16px', background: 'rgba(255,255,255,0.25)', flexShrink: 0 }} />
+         <span style={{ fontSize: '0.78rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.01em', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Pick Your Team</span>
+         <span style={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.6)', fontWeight: '600' }}>Multiplayer · Snake Draft</span>
+         {/* Show who picked what */}
+         <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+           {Object.values(lobbyData.players || {}).map((p, i) => (
+             <div key={i} style={{ fontSize: '0.6rem', fontWeight: '800', color: p.teamIndex >= 0 ? '#fff' : 'rgba(255,255,255,0.5)', background: p.teamIndex >= 0 ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)', borderRadius: '12px', padding: '2px 8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: p.teamIndex >= 0 ? '#4f4' : 'rgba(255,255,255,0.3)', flexShrink: 0, display: 'inline-block' }} />
+               {p.name}{p.teamIndex >= 0 ? ' ✓' : ''}
+             </div>
+           ))}
+         </div>
+       </div>
+       {(() => {
+         const takenIndexes = new Set(Object.entries(lobbyData.players || {}).filter(([pid, p]) => p.teamIndex >= 0 && pid !== lobbyPlayerId).map(([, p]) => p.teamIndex));
+         const myPick = lobbyData.players?.[lobbyPlayerId]?.teamIndex;
+         return (
+           <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem' }}>
+             {teamAbbreviations.map((abbr, index) => {
+               const color = TEAM_COLORS[abbr] || '#888';
+               const taken = takenIndexes.has(index);
+               const mine = myPick === index;
+               const takenByName = taken ? Object.values(lobbyData.players || {}).find(p => p.teamIndex === index)?.name : null;
+               return (
+                 <div key={index}
+                   onClick={() => {
+                     if (taken || mine) return;
+                     update(ref(db, `lobbies/${lobbyCode}/players/${lobbyPlayerId}`), { teamIndex: index });
+                     setUserTeamIndex(index);
+                     setAiTendencies(generateTendencies());
+                     setHistorySaved(false);
+                   }}
+                   style={{ background: mine ? `${color}22` : taken ? '#f5f5f5' : '#fff', border: mine ? `2px solid ${color}` : taken ? '2px solid #eee' : '2px solid #e8e8e8', borderRadius: '12px', padding: '1rem 0.5rem 0.75rem', textAlign: 'center', cursor: taken ? 'not-allowed' : 'pointer', opacity: taken ? 0.45 : 1, position: 'relative', transition: 'all 0.15s' }}
+                   onMouseEnter={e => { if (!taken && !mine) { e.currentTarget.style.borderColor = color; e.currentTarget.style.boxShadow = `0 4px 16px ${color}33`; }}}
+                   onMouseLeave={e => { if (!taken && !mine) { e.currentTarget.style.borderColor = '#e8e8e8'; e.currentTarget.style.boxShadow = 'none'; }}}>
+                   {taken && <div style={{ position: 'absolute', top: '6px', right: '6px', fontSize: '0.48rem', fontWeight: '800', color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{takenByName}</div>}
+                   {mine && <div style={{ position: 'absolute', top: '6px', right: '6px', fontSize: '0.48rem', fontWeight: '800', color, textTransform: 'uppercase', letterSpacing: '0.06em' }}>YOU</div>}
+                   <img src={teamLogo(abbr)} alt={abbr} style={{ width: '52px', height: '52px', objectFit: 'contain', marginBottom: '0.4rem', filter: taken ? 'grayscale(1)' : 'none' }} />
+                   <div style={{ fontSize: '0.58rem', fontWeight: '800', color: taken ? '#bbb' : '#333', letterSpacing: '0.02em', lineHeight: 1.2 }}>{TEAM_NAMES[abbr]}</div>
+                 </div>
+               );
+             })}
+           </div>
+         );
+       })()}
+     </div>
+   </div>
+ )}
+
+ {/* Multiplayer: after you picked a team, wait for others + host starts draft.
+     Also covers the brief team_selection→drafting handoff (status is 'drafting'
+     but draftReady hasn't flipped yet) so no blank frame flashes. */}
+ {gameMode === 'multiplayer' && lobbyCode !== null && userTeamIndex !== null &&
+   (lobbyData?.status === 'team_selection' || (lobbyData?.status === 'drafting' && !draftReady)) && (() => {
+   const starting = lobbyData?.status === 'drafting';
+   const allPicked = starting || Object.values(lobbyData?.players || {}).every(p => p.teamIndex >= 0);
+   const isHost = lobbyPlayerId === lobbyData?.host;
+   const myAbbr = teamAbbreviations[userTeamIndex];
+   const myColor = TEAM_COLORS[myAbbr] || '#888';
+   return (
+     <div style={{ position: 'fixed', inset: 0, background: '#f5f5f5', zIndex: 50, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '1.5rem' }}>
+       <div style={{ fontSize: '0.6rem', fontWeight: '900', letterSpacing: '0.15em', color: '#bbb', textTransform: 'uppercase' }}>You Selected</div>
+       <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '96px', height: '96px', objectFit: 'contain' }} />
+       <div style={{ fontSize: '1.6rem', fontWeight: '900', color: '#111', textAlign: 'center' }}>{TEAM_NAMES[myAbbr]}</div>
+       {/* Player pick status — fixed-width pills so they don't resize/shift
+           when a player's status changes from "picking" to their team */}
+       <div style={{ display: 'flex', gap: '12px', marginTop: '0.5rem', flexWrap: 'wrap', justifyContent: 'center', maxWidth: '640px' }}>
+         {Object.values(lobbyData?.players || {}).map((p, i) => (
+           <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '6px 14px', minWidth: '150px', boxSizing: 'border-box', background: '#fff', borderRadius: '20px', border: '1.5px solid #e8e8e8', fontSize: '0.75rem', fontWeight: '800', color: p.teamIndex >= 0 ? '#111' : '#bbb', transition: 'color 0.2s' }}>
+             <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: p.teamIndex >= 0 ? '#3c3' : '#ddd', display: 'inline-block', flexShrink: 0, transition: 'background 0.2s' }} />
+             {p.name}{p.teamIndex >= 0 ? ` · ${teamAbbreviations[p.teamIndex]}` : ' · picking…'}
+           </div>
+         ))}
+       </div>
+       {/* Fixed-height action area so swapping message ↔ button never shifts the layout */}
+       <div style={{ height: '52px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+       {starting ? (
+         <div style={{ fontSize: '0.75rem', fontWeight: '700', color: myColor }}>Starting draft…</div>
+       ) : allPicked && isHost ? (
+         <button
+           onClick={beginDraftFromSelection}
+           style={{ padding: '0.75rem 2rem', fontSize: '0.9rem', fontWeight: '900', borderRadius: '10px', border: 'none', cursor: 'pointer', background: myColor, color: '#fff', boxShadow: `0 3px 14px ${myColor}55` }}
+         >
+           Start Draft →
+         </button>
+       ) : (
+         <div style={{ fontSize: '0.75rem', fontWeight: '700', color: allPicked ? myColor : '#bbb' }}>
+           {allPicked ? 'Waiting for host to start the draft…' : 'Waiting for others to pick…'}
+         </div>
+       )}
+       </div>
+     </div>
+   );
+ })()}
+
+
+ {/* Team Selection */}
+ {userTeamIndex === null && gameMode !== null && gameMode !== 'multiplayer' ? (
+ <>
+ <div style={{ marginBottom: '1rem', background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)', borderRadius: '10px', padding: '0.55rem 1rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+   <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.3)', borderRadius: '20px', padding: '2px', gap: '2px', flexShrink: 0 }}>
+     <button onClick={() => setGameMode('solo')} style={{ fontSize: '0.6rem', fontWeight: '800', color: gameMode === 'solo' ? '#111' : 'rgba(255,255,255,0.55)', background: gameMode === 'solo' ? '#fff' : 'none', border: 'none', cursor: 'pointer', borderRadius: '16px', padding: '3px 10px', transition: 'all 0.2s' }}>Solo</button>
+     <button onClick={() => { setGameMode('multiplayer'); setLobbyScreen('home'); setLobbyJoinInput(''); setLobbyError(''); }} style={{ fontSize: '0.6rem', fontWeight: '800', color: gameMode === 'multiplayer' ? '#111' : 'rgba(255,255,255,0.55)', background: gameMode === 'multiplayer' ? '#fff' : 'none', border: 'none', cursor: 'pointer', borderRadius: '16px', padding: '3px 10px', transition: 'all 0.2s' }}>Multi</button>
+   </div>
+   <div style={{ width: '1px', height: '14px', background: 'rgba(255,255,255,0.2)', flexShrink: 0 }} />
+   <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0 }}><span style={{ fontSize: '0.78rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
+   <div style={{ width: '1px', height: '16px', background: 'rgba(255,255,255,0.25)', flexShrink: 0 }} />
+   <span style={{ fontSize: '0.78rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.01em', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Pick Your Team</span>
+   <span style={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.6)', fontWeight: '600', textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}>NBA Simulation · Snake Draft · Full Season</span>
+   {username && (
+     <span onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ marginLeft: 'auto', fontSize: '0.72rem', fontWeight: '800', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', cursor: 'pointer', flexShrink: 0 }}>{username}</span>
+   )}
+ </div>
+ <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem' }}>
+ {teamAbbreviations.map((abbr, index) => {
+ const color = TEAM_COLORS[abbr] || '#888';
+ return (
+ <div
+ key={index}
+ onClick={() => handleTeamSelection(index)}
+ style={{
+ background: `linear-gradient(160deg, ${color}18 0%, #fff 60%)`,
+ border: `1px solid ${color}33`,
+ borderRadius: '10px',
+ padding: '0.85rem 0.5rem 0.65rem',
+ textAlign: 'center',
+ cursor: 'pointer',
+ transition: 'transform 0.15s, box-shadow 0.15s',
+ boxShadow: `0 2px 8px ${color}18`,
+ }}
+ onMouseEnter={(e) => {
+ e.currentTarget.style.transform = 'scale(1.05)';
+ e.currentTarget.style.boxShadow = `0 6px 20px ${color}44`;
+ }}
+ onMouseLeave={(e) => {
+ e.currentTarget.style.transform = 'scale(1)';
+ e.currentTarget.style.boxShadow = `0 2px 8px ${color}18`;
+ }}
+ >
+ <img
+ src={teamLogo(abbr)}
+ alt={abbr}
+ style={{ width: '52px', height: '52px', objectFit: 'contain', marginBottom: '0.4rem' }}
+ />
+ <div style={{ color: '#111', fontSize: '0.62rem', fontWeight: '700', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+ {TEAM_NAMES[abbr]}
+ </div>
+ </div>
+ );
+ })}
+ </div>
+
+ {/* Season History */}
+ {seasonHistory.length > 0 && (
+   <div style={{ marginTop: '1.5rem' }}>
+     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
+       <div style={{ fontSize: '0.65rem', fontWeight: '800', letterSpacing: '0.14em', textTransform: 'uppercase', color: '#888' }}>Past Runs</div>
+       <button onClick={() => { if(window.confirm('Clear all history?')) { localStorage.removeItem('my5_season_history'); setSeasonHistory([]); } }} style={{ fontSize: '0.6rem', color: '#bbb', background: 'none', border: 'none', cursor: 'pointer', fontWeight: '600' }}>Clear</button>
+     </div>
+     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+       {seasonHistory.map((run) => {
+         const rc = TEAM_COLORS[run.teamAbbr] || '#888';
+         const resultColor = run.userWon ? '#c8a84b' : run.playoffResult === 'Finals' ? '#888' : run.playoffResult === 'Conf Finals' ? '#aaa' : run.playoffResult === 'Missed Playoffs' ? '#ccc' : '#999';
+         const resultBg = run.userWon ? 'rgba(200,168,75,0.1)' : 'rgba(0,0,0,0.03)';
+         return (
+           <div key={run.id} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: '#fff', border: '1px solid #efefef', borderRadius: '10px', padding: '0.55rem 0.75rem', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
+             <img src={teamLogo(run.teamAbbr)} alt={run.teamAbbr} style={{ width: '28px', height: '28px', objectFit: 'contain', flexShrink: 0 }} />
+             <div style={{ flex: 1, minWidth: 0 }}>
+               <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{run.teamName}</div>
+               <div style={{ fontSize: '0.6rem', color: '#888', fontWeight: '600' }}>{run.wins}–{run.losses} · {run.date}</div>
+             </div>
+             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+               {run.userWon && <span style={{ fontSize: '0.65rem' }}>🏆</span>}
+               <span style={{ fontSize: '0.62rem', fontWeight: '800', color: resultColor, background: resultBg, padding: '2px 8px', borderRadius: '20px', border: `1px solid ${resultColor}33`, whiteSpace: 'nowrap' }}>{run.playoffResult}</span>
+             </div>
+           </div>
+         );
+       })}
+     </div>
+   </div>
+ )}
+ </>
+ ) : !draftReady ? (
+ /* ── Start Draft confirmation ── */
+ (() => {
+ const abbr = teamAbbreviations[userTeamIndex];
+ const color = TEAM_COLORS[abbr] || '#222';
+ const draftSlot = (baseDraftOrder || []).indexOf(userTeamIndex) + 1;
+ return (
+ <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', gap: '1.5rem', textAlign: 'center' }}>
+ <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', alignSelf: 'center' }}><span style={{ fontSize: '1rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
+ {/* Logo */}
+ <img src={teamLogo(abbr)} alt={abbr} style={{ width: '100px', height: '100px', objectFit: 'contain', filter: 'drop-shadow(0 4px 16px rgba(0,0,0,0.12))' }} />
+ {/* Team name */}
+ <div>
+ <div style={{ fontSize: '0.65rem', fontWeight: '800', letterSpacing: '0.18em', textTransform: 'uppercase', color: color, marginBottom: '0.35rem' }}>You selected</div>
+ <div style={{ fontSize: '2rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{TEAM_NAMES[abbr]}</div>
+ </div>
+ {/* Draft slot pill */}
+ <div style={{ display: 'inline-flex', gap: '1.5rem', background: '#f5f5f5', borderRadius: '12px', padding: '0.6rem 1.4rem' }}>
+ <div style={{ textAlign: 'center' }}>
+ <div style={{ fontSize: '1.3rem', fontWeight: '900', color: color }}>{draftSlot || '—'}</div>
+ <div style={{ fontSize: '0.55rem', fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#999' }}>Draft Pick</div>
+ </div>
+ <div style={{ width: '1px', background: '#ddd' }} />
+ <div style={{ textAlign: 'center' }}>
+ <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#111' }}>5</div>
+ <div style={{ fontSize: '0.55rem', fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#999' }}>Rounds</div>
+ </div>
+ <div style={{ width: '1px', background: '#ddd' }} />
+ <div style={{ textAlign: 'center' }}>
+ <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#111' }}>30</div>
+ <div style={{ fontSize: '0.55rem', fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#999' }}>Teams</div>
+ </div>
+ </div>
+ {/* Timer toggle */}
+
+ {/* Buttons */}
+ <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+ <button
+ onClick={() => { setUserTeamIndex(null); setDraftOrder([]); setBaseDraftOrder([]); setDraftReady(false); }}
+ style={{ fontSize: '0.8rem', fontWeight: '700', padding: '0.55rem 1.2rem', borderRadius: '8px', border: '1px solid #ddd', background: '#fff', color: '#666', cursor: 'pointer' }}
+ >
+ ← Change Team
+ </button>
+ <button
+ onClick={() => setDraftReady(true)}
+ style={{ fontSize: '1rem', fontWeight: '900', padding: '0.75rem 2.4rem', borderRadius: '10px', border: 'none', background: color, color: '#fff', cursor: 'pointer', letterSpacing: '0.04em', boxShadow: `0 4px 18px ${color}55`, transition: 'transform 0.1s, box-shadow 0.1s' }}
+ onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.04)'; e.currentTarget.style.boxShadow = `0 6px 24px ${color}77`; }}
+ onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.boxShadow = `0 4px 18px ${color}55`; }}
+ >
+ Start Draft →
+ </button>
+ </div>
+ </div>
+ );
+ })()
+ ) : (
+ <>
+ {/* Pick Screen */}
+ {draftTurn === 0 && pickingPhase && (
+ <>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+ <button
+ onClick={() => { setPickingPhase(false); setPendingPlayer(null); setMovingSlot(null); }}
+ style={{
+ fontSize: '0.8rem', padding: '5px 14px', borderRadius: '6px',
+ border: '1px solid #ccc', background: '#f5f5f5', cursor: 'pointer',
+ }}
+ >
+ ← Back to Draft Board
+ </button>
+ {draftOrder.length > 0 && (
+ <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#555', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+ Round {Math.floor(currentPick / 30) + 1} &nbsp;·&nbsp; Pick {currentPick + 1} of {draftOrder.length}
+ </span>
+ )}
+ <span style={{
+ fontSize: '0.75rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
+ color: '#fff', background: TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222',
+ padding: '3px 10px', borderRadius: '20px',
+ }}>
+ YOU'RE ON THE CLOCK
+ </span>
+ {timerEnabled && (
+ <span style={{
+ fontSize: '1.1rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums',
+ color: timeLeft <= 5 ? '#d00' : timeLeft <= 10 ? '#E85D20' : '#333',
+ animation: timeLeft <= 5 ? 'pulse 0.5s infinite' : 'none',
+ }}>
+ {timeLeft}s
+ </span>
+ )}
+ </div>
+ <div style={{ display: 'flex', gap: '2rem', marginBottom: '2rem' }}>
+
+ {/* My Lineup */}
+ <div style={{ minWidth: '280px' }}>
+ <h2 style={{ marginBottom: '0.5rem' }}>My Lineup</h2>
+ <p style={{ fontSize: '0.85rem', color: '#666', marginBottom: '0.75rem', minHeight: '1.2em' }}>
+ {pendingPlayer
+ ? `Place ${pendingPlayer.Name} — click a slot`
+ : movingSlot !== null
+ ? `Moving ${myLineup[movingSlot]?.Name} — click a slot`
+ : 'Pick a player, then click a slot to place them'}
+ </p>
+ {LINEUP_LABELS.map((label, i) => {
+ const player = myLineup[i];
+ const isMoving = movingSlot === i;
+ const isTarget = !!(pendingPlayer || (movingSlot !== null && !player));
+ return (
+ <div
+ key={i}
+ onClick={() => {
+ if (player && movingSlot !== null && movingSlot !== i) {
+ handleSlotSwap(i);
+ } else {
+ handleSlotClick(i);
+ }
+ }}
+ style={{
+ border: isMoving ? '2px solid #f90' : isTarget ? '2px dashed #007bff' : '1px solid #ccc',
+ borderRadius: '8px', padding: '0.6rem 1rem', marginBottom: '0.5rem',
+ cursor: 'pointer',
+ backgroundColor: isMoving ? '#fff8e0' : isTarget ? '#f0f7ff' : '#fafafa',
+ display: 'flex', alignItems: 'center', gap: '0.75rem',
+ }}
+ >
+ <span style={{
+ fontWeight: 'bold', fontSize: '0.75rem', background: '#222', color: '#fff',
+ padding: '2px 6px', borderRadius: '4px', minWidth: '28px', textAlign: 'center',
+ }}>
+ {label}
+ </span>
+ {player ? (
+ <span>
+ <strong>{player.Name}</strong>{' '}
+ <span style={{ fontSize: '0.8rem', color: '#555' }}>
+ {player.Overall}
+ </span>
+ </span>
+ ) : (
+ <span style={{ color: '#aaa', fontSize: '0.85rem' }}>Empty</span>
+ )}
+ </div>
+ );
+ })}
+ </div>
+
+ {/* Player Pool */}
+ <div style={{ flex: 1 }}>
+ <h2 style={{ marginBottom: '0.5rem' }}>Available Players</h2>
+ <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+ <input
+ type="text"
+ placeholder="Search..."
+ value={searchTerm}
+ onChange={(e) => setSearchTerm(e.target.value)}
+ style={{ padding: '6px 10px', fontSize: '14px', borderRadius: '5px', border: '1px solid #ccc' }}
+ />
+ {categoryFilters.map((cat) => (
+ <button
+ key={cat}
+ onClick={() => setCategoryFilter(cat)}
+ style={{
+ padding: '6px 12px', borderRadius: '5px', border: '1px solid #888',
+ backgroundColor: categoryFilter === cat ? '#222' : '#fff',
+ color: categoryFilter === cat ? '#fff' : '#000',
+ cursor: 'pointer', fontSize: '13px',
+ }}
+ >
+ {cat}
+ </button>
+ ))}
+ </div>
+ <div style={{
+ display: 'grid',
+ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))',
+ gap: '0.65rem',
+ maxHeight: '60vh',
+ overflowY: 'auto',
+ }}>
+ {filteredPlayers.map((player, i) => {
+ const isPending = pendingPlayer?.Name === player.Name;
+ const full = myRoster.length >= 5;
+ const cat = broadCategory(player);
+ const catColor = {
+ 'Guard': '#1a73e8',
+ 'Forward': '#e8710a',
+ 'Center': '#2e7d32',
+ }[cat] || '#555';
+ const hsUrl = getHeadshot(player.Name);
+ return (
+ <div
+ key={i}
+ onClick={() => !full && handlePoolClick(player)}
+ style={{
+ border: isPending ? '2px solid #007bff' : '1px solid #ddd',
+ padding: '0.7rem', borderRadius: '8px',
+ cursor: full ? 'default' : 'pointer',
+ backgroundColor: isPending ? '#e8f0fe' : '#fafafa',
+ opacity: full ? 0.4 : 1,
+ position: 'relative',
+ }}
+ >
+ {/* Headshot + drop zone */}
+ <div
+   style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginBottom: '4px' }}
+   onDragOver={(e) => { e.preventDefault(); }}
+   onDrop={(e) => { handleHeadshotDrop(e, player.Name); }}
+ >
+   <div className="hs-drop" style={{
+     width: '44px', height: '44px', borderRadius: '50%', flexShrink: 0,
+     overflow: 'hidden', background: `${catColor}18`,
+     border: isPending ? `2px solid ${catColor}` : '2px solid #eee',
+     display: 'flex', alignItems: 'center', justifyContent: 'center',
+   }}>
+     {hsUrl ? (
+       <img src={hsUrl} alt={player.Name}
+         style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.15) translateY(4px)' }}
+         onError={e => { e.currentTarget.style.display = 'none'; }}
+       />
+     ) : (
+       <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+         <span style={{ fontSize: '0.75rem', color: catColor, fontWeight: '800' }}>{player.Name?.[0] || '?'}</span>
+       </div>
+     )}
+   </div>
+   <div style={{ flex: 1, minWidth: 0 }}>
+ <div style={{ fontWeight: 'bold', fontSize: '0.9rem', marginBottom: '2px' }}>{player.Name}</div>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
+ <span style={{
+ fontSize: '0.7rem', fontWeight: 'bold', color: '#fff',
+ background: catColor, padding: '1px 6px', borderRadius: '3px',
+ }}>
+ {cat}
+ </span>
+ <span style={{ fontSize: '0.8rem', color: '#555' }}>{player.Overall}</span>
+ </div>
+ <div style={{ fontSize: '0.7rem', color: '#888', marginBottom: '4px' }}>{player.Archetype}</div>
+ {(() => {
+ const college = getCollegeStats(player.Name);
+ const s = college || deriveStats(player);
+ return s ? (
+ <>
+ {college && (
+   <div style={{ fontSize: '0.6rem', color: '#7c5c00', background: '#fff8dc', border: '1px solid #e8d880', borderRadius: '4px', padding: '1px 6px', marginBottom: '4px', display: 'inline-block', fontWeight: '700', letterSpacing: '0.03em' }}>
+     {college.school}
+   </div>
+ )}
+ <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+   <div style={{ display: 'flex', gap: '6px' }}>
+     {[['PTS', s.pts], ['REB', s.reb], ['AST', s.ast]].map(([lbl, val]) => (
+       <div key={lbl} style={{ textAlign: 'center', minWidth: '28px' }}>
+         <div style={{ fontSize: '0.65rem', color: '#aaa', lineHeight: 1 }}>{lbl}</div>
+         <div style={{ fontSize: '0.78rem', fontWeight: '700', color: '#333' }}>{val}</div>
+       </div>
+     ))}
+   </div>
+   <div style={{ display: 'flex', gap: '6px' }}>
+     {[['STL', s.stl], ['BLK', s.blk]].map(([lbl, val]) => (
+       <div key={lbl} style={{ textAlign: 'center', minWidth: '28px' }}>
+         <div style={{ fontSize: '0.65rem', color: '#aaa', lineHeight: 1 }}>{lbl}</div>
+         <div style={{ fontSize: '0.78rem', fontWeight: '700', color: '#333' }}>{val}</div>
+       </div>
+     ))}
+   </div>
+ </div>
+ </>
+ ) : null;
+ })()}
+   </div>{/* content col end */}
+   </div>{/* flex row end */}
+ </div>
+ );
+ })}
+ </div>{/* grid end */}
+ </div>{/* player pool panel end */}
+ </div>{/* flex wrapper end */}
+ </>
+ )}
+
+ {/* Draft Board — hidden during pick phase or after draft ends */}
+ {(!pickingPhase && !draftFinished) && (() => {
+ const totalPicks = draftOrder.length;
+ const round = totalPicks > 0 ? Math.floor(currentPick / 30) + 1 : 1;
+ const pickInRound = (currentPick % 30) + 1;
+ const onClock = draftTurn === 0 && !draftFinished;
+ return (
+ <>
+ {/* Round / pick counter */}
+ {totalPicks > 0 && !draftFinished && (
+ <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+ <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', padding: '2px 8px' }}><span style={{ fontSize: '0.65rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
+ <span style={{ color: '#ddd' }}>·</span>
+ <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#555', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+ Round {round} &nbsp;·&nbsp; Pick {currentPick + 1} of {totalPicks}
+ </span>
+ {gameMode === 'multiplayer' && draftCountdown !== null && (
+ <span style={{
+ display: 'inline-flex', alignItems: 'center', gap: '7px',
+ fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
+ color: '#fff', background: '#111', padding: '3px 6px 3px 10px', borderRadius: '20px',
+ }}>
+ Draft starts in
+ <span key={draftCountdown} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '18px', height: '18px', borderRadius: '50%', background: 'rgba(255,255,255,0.18)', fontVariantNumeric: 'tabular-nums', animation: 'fadeUp 0.25s ease both' }}>{draftCountdown}</span>
+ </span>
+ )}
+ {onClock && draftCountdown === null && (
+ <span
+ onClick={() => setPickingPhase(true)}
+ style={{
+ fontSize: '0.75rem', fontWeight: '800', textTransform: 'uppercase',
+ letterSpacing: '0.06em', color: '#fff',
+ background: TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222',
+ padding: '3px 10px', borderRadius: '20px',
+ cursor: 'pointer',
+ }}
+ >
+ YOU'RE ON THE CLOCK
+ </span>
+ )}
+ {onClock && timerEnabled && draftCountdown === null && (
+ <span style={{
+ fontSize: '0.75rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums',
+ letterSpacing: '0.04em', color: '#fff',
+ background: timeLeft <= 5 ? '#d00' : timeLeft <= 10 ? '#E85D20' : (TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222'),
+ padding: '3px 10px', borderRadius: '20px', minWidth: '2.4rem', textAlign: 'center',
+ animation: timeLeft <= 5 ? 'pulse 0.5s infinite' : 'none',
+ }}>
+ {timeLeft}s
+ </span>
+ )}
+ <div style={{ marginLeft: 'auto' }}>
+   {(gameMode !== 'multiplayer' || lobbyPlayerId === lobbyData?.host) && draftCountdown === null && (
+   <button onClick={() => setShowSimConfirm(true)} style={{
+     fontSize: '0.72rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
+     padding: '5px 14px', borderRadius: '20px', border: '1px solid #ddd', cursor: 'pointer',
+     background: '#f0f0f0', color: '#555',
+     boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+   }}>SIM DRAFT</button>
+   )}
+ </div>
+ </div>
+ )}
+ </>
+ );
+ })()}
+ {(!pickingPhase && (draftFinished ? (!showSummary && !showStandings) : true)) && <div
+ ref={draftBoardRef}
+ style={{
+ display: 'grid',
+ gridTemplateColumns: 'repeat(6, 1fr)',
+ gap: '0.35rem',
+ paddingBottom: draftFinished ? '80px' : 0,
+ }} className="draft-board"
+ >
+ {baseDraftOrder.map((teamIndex, pickPosition) => {
+ const abbr = teamAbbreviations[teamIndex];
+ const isUser = teamIndex === userTeamIndex;
+ const humanTeamIndexes = gameMode === 'multiplayer' ? new Set(lobbyData?.humanTeams || []) : new Set([userTeamIndex]);
+ const isOtherHuman = !isUser && humanTeamIndexes.has(teamIndex);
+ const isHuman = isUser || isOtherHuman;
+ const slots = isUser ? myLineup : buildSlots(aiTeams[teamIndex] || []);
+ const teamColor = TEAM_COLORS[abbr] || '#888';
+
+ return (
+ <div
+ key={teamIndex}
+ ref={isUser ? userCardRef : null}
+ style={{
+ border: isUser ? `2px solid ${teamColor}` : isOtherHuman ? `2px solid ${teamColor}99` : `1px solid ${teamColor}44`,
+ borderLeft: `3px solid ${teamColor}`,
+ borderRadius: '6px',
+ padding: '0.25rem 0.4rem',
+ backgroundColor: isUser ? `${teamColor}18` : isOtherHuman ? `${teamColor}12` : `${teamColor}08`,
+ height: '108px',
+ overflow: 'hidden',
+ boxSizing: 'border-box',
+ display: 'flex',
+ flexDirection: 'column',
+ }}
+ >
+ <div style={{
+ display: 'flex', alignItems: 'center', gap: '4px',
+ marginBottom: '0.15rem',
+ }}>
+ <span style={{ color: '#aaa', fontSize: '0.52rem', fontWeight: '500', flexShrink: 0 }}>
+ {pickPosition + 1}.
+ </span>
+ <img
+ src={teamLogo(abbr)}
+ alt={abbr}
+ style={{ width: '14px', height: '14px', objectFit: 'contain', flexShrink: 0 }}
+ />
+ <span style={{ fontWeight: 'bold', fontSize: '0.62rem', color: '#111' }}>
+ {abbr}
+ </span>
+ {isUser && <span style={{ fontSize: '0.48rem', fontWeight: '800', color: teamColor, background: `${teamColor}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em' }}>YOU</span>}
+ {isOtherHuman && <span style={{ fontSize: '0.48rem', fontWeight: '800', color: teamColor, background: `${teamColor}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em' }}>{Object.values(lobbyData?.players || {}).find(p => p.teamIndex === teamIndex)?.name || 'Player'}</span>}
+ {isUser && draftTurn === 0 && !pickingPhase && (
+ <button
+ onClick={() => setPickingPhase(true)}
+ style={{
+ marginLeft: 'auto', fontSize: '0.58rem', fontWeight: '700',
+ padding: '2px 7px', borderRadius: '4px',
+ background: teamColor, color: '#fff', border: 'none',
+ cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.04em',
+ whiteSpace: 'nowrap',
+ }}
+ >
+ Make Pick
+ </button>
+ )}
+ </div>
+ {LINEUP_LABELS.map((label, i) => (
+ <div key={i} style={{
+ display: 'flex', justifyContent: 'space-between',
+ alignItems: 'center', fontSize: '0.58rem',
+ flex: 1, borderBottom: i < 4 ? '1px solid #f0f0f0' : 'none',
+ gap: '3px', minHeight: 0,
+ }}>
+ <span style={{ color: '#aaa', minWidth: '18px', fontWeight: '700', fontSize: '0.5rem' }}>{label}</span>
+ <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '0.58rem' }}>
+ {slots[i] ? slots[i].Name : <span style={{ color: '#e0e0e0' }}>—</span>}
+ </span>
+ {slots[i] && (
+ <span style={{ color: '#bbb', fontSize: '0.52rem', flexShrink: 0 }}>
+ {slots[i].Overall}
+ </span>
+ )}
+ </div>
+ ))}
+ </div>
+ );
+ })}
+ </div>}
+
+ {/* ── Draft Complete banner (slides up over the board) ── */}
+ {draftFinished && !showSummary && !showStandings && (() => {
+ return (
+ <div style={{
+ position: 'fixed', bottom: 0, left: 0, right: 0,
+ background: '#fff',
+ borderTop: `3px solid ${myTeamColor}`,
+ boxShadow: '0 -4px 24px rgba(0,0,0,0.12)',
+ padding: '0.9rem 2rem',
+ display: 'flex', alignItems: 'center', gap: '1.25rem',
+ animation: 'slideUp 0.4s cubic-bezier(0.16,1,0.3,1) both',
+ zIndex: 100,
+ }}>
+ <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '40px', height: '40px', objectFit: 'contain', flexShrink: 0 }} />
+ <div style={{ flex: 1 }}>
+ <div style={{ fontSize: '0.6rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.14em', color: '#aaa', lineHeight: 1, marginBottom: '2px' }}>Draft Complete</div>
+ <div style={{ fontSize: '1rem', fontWeight: '900', color: myTeamColor, lineHeight: 1.1 }}>{TEAM_NAMES[myAbbr]}</div>
+ <div style={{ fontSize: '0.72rem', color: '#888', marginTop: '1px' }}>
+ {myWins}–{myLosses} &nbsp;·&nbsp; {myConfLabel}
+ </div>
+ </div>
+ <button
+ onClick={() => setShowSummary(true)}
+ style={{
+ padding: '0.65rem 1.75rem', fontSize: '0.88rem', fontWeight: '800',
+ borderRadius: '8px', border: 'none', cursor: 'pointer',
+ background: myTeamColor, color: '#fff',
+ boxShadow: `0 3px 14px ${myTeamColor}55`,
+ whiteSpace: 'nowrap', flexShrink: 0,
+ }}
+ >
+ See Results →
+ </button>
+ </div>
+ );
+ })()}
+
+
+ {/* ── Phase 2: Your team spotlight ── */}
+ {draftFinished && showSummary && !showStandings && (() => {
+ const summary = generateTeamSummary(myLineup, myWins, myFinish, TEAM_NAMES[myAbbr], myConfSeed, simStats, simSalt);
+ const star = [...myLineup].filter(Boolean).sort((a, b) => b.Overall - a.Overall)[0];
+ const starUrl = star ? getHeadshotUrl(star.Name) : null;
+ // Usage-scaled so the star card matches the roster list below it
+ const starS = star ? (teamSimStats(myLineup, (pl) => pl === star ? 'star' : 'starter').get(star.Name) || simStats(star, 'star')) : null;
+ const seedEmoji = myConfSeed === 1 ? '' : myConfSeed <= 3 ? '' : myConfSeed <= 8 ? '' : '';
+
+ // Star player blurb + highlights (same logic as MVP card)
+ const starBlurb = (() => {
+   if (!star || !starS) return '';
+   const ln = star.Name.split(' ')[1] || star.Name;
+   const flavor = getPlayerFlavor(star, simSalt, starS, 'season');
+   if (flavor) return `${ln} ${flavor}.`;
+   return `${ln} was the engine all year — ${TEAM_NAMES[myAbbr]} goes as he goes.`;
+ })();
+ const starHighlights = (() => {
+   if (!star || !starS) return [];
+   const hseed = _nameHash(star.Name + 'star');
+   const sr = (off, lo, hi) => Math.floor(lo + _srand(hseed, off) * (hi - lo + 1));
+   const sp = (off, arr) => arr[sr(off, 0, arr.length - 1)];
+   const pts = starS.pts, reb = starS.reb, ast = starS.ast;
+   const stl = +(deriveStats(star)?.stl || 1.2).toFixed(1);
+   const blk = +(deriveStats(star)?.blk || 0.8).toFixed(1);
+   const bigGame = sr(10, Math.floor(pts * 1.45 + 4), Math.floor(pts * 1.75 + 8));
+   const hotStreak = sr(11, 10, 18);
+   const streakPts = sr(12, Math.floor(pts + 4), Math.floor(pts + 11));
+   const rebGame = sr(14, Math.floor(reb * 1.5 + 2), Math.floor(reb * 2.0 + 3));
+   const astGame = sr(15, Math.floor(ast * 1.6 + 2), Math.floor(ast * 2.2 + 3));
+   const months = ['October','November','December','January','February','March','April'];
+   const opponents = ['the Lakers','the Celtics','the Heat','the Knicks','the Warriors','the Suns','the Bucks','the Nuggets','the Clippers','the Mavs'];
+   const month1 = sp(20, months);
+   const month2 = sp(21, months.filter(m => m !== month1));
+   const opp1 = sp(22, opponents);
+   const opp2 = sp(23, opponents.filter(o => o !== opp1));
+   const pool = [
+     `${bigGame} points against ${opp1} in ${month1} — couldn't be stopped`,
+     `${hotStreak}-game stretch averaging ${streakPts} — took over the team`,
+     `${rebGame}-rebound night in ${month1} — owned the glass`,
+     `${astGame} assists, zero turnovers against ${opp2} — ran the offense perfectly`,
+     `${stl >= 1.8 ? `${stl} steals per game — always in the passing lanes` : `Consistent on both ends — ${stl} steals and constant pressure`}`,
+     `${blk >= 1.2 ? `${blk} blocks a game — the paint was protected all season` : `Smart defensive player — ${blk} blocks with great positioning`}`,
+     `Named Player of the Month in ${month2} — at some point it stopped being a surprise`,
+     `Carried ${TEAM_NAMES[myAbbr]} through a ${sr(40,4,8)}-game win streak in ${month2}`,
+     `Averaged ${streakPts} over the final ${sr(45,12,18)} games — turned it up late`,
+   ];
+   const chosen = [];
+   const used = new Set();
+   for (let attempt = 0; chosen.length < 3 && attempt < 30; attempt++) {
+     const idx = sr(50 + attempt, 0, pool.length - 1);
+     if (!used.has(idx)) { used.add(idx); chosen.push(pool[idx]); }
+   }
+   return chosen;
+ })();
+
+ return (
+ <div style={{ padding: '1.5rem 2rem 2.5rem', maxWidth: '860px', margin: '0 auto', animation: 'fadeUp 0.4s ease both' }}>
+
+ {/* Header — dark hero */}
+ <div style={{
+   background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
+   borderRadius: '14px',
+   padding: '1.1rem 1.4rem',
+   marginBottom: '1.5rem',
+   display: 'flex',
+   alignItems: 'center',
+   gap: '1rem',
+   position: 'relative',
+   overflow: 'hidden',
+   boxShadow: '0 4px 24px rgba(0,0,0,0.22)',
+ }}>
+   <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
+   <button onClick={() => setShowSummary(false)} style={{ fontSize: '0.72rem', padding: '5px 12px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+     ← Draft Board
+   </button>
+   <div style={{ flex: 1 }}>
+     <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
+     <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Your Season</div>
+   </div>
+   <button onClick={() => setShowStandings(true)} style={{ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap', flexShrink: 0 }}>
+     Around the League →
+   </button>
+ </div>
+
+ {/* Team name + record — secondary title strip */}
+ <div style={{
+   display: 'flex', alignItems: 'center', gap: '0.75rem',
+   padding: '0.6rem 1rem',
+   borderRadius: '9px',
+   background: '#f0f0f0',
+   border: '1px solid #ddd',
+   marginBottom: '1rem',
+ }}>
+   <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '26px', height: '26px', objectFit: 'contain', flexShrink: 0 }} />
+   <span style={{ fontSize: '0.95rem', fontWeight: '900', color: '#111', letterSpacing: '-0.01em' }}>{TEAM_NAMES[myAbbr]}</span>
+   <span style={{ fontSize: '0.7rem', color: '#bbb', fontWeight: '500' }}>·</span>
+   <span style={{ fontSize: '0.75rem', color: '#555', fontWeight: '700' }}>{myWins}–{myLosses}</span>
+   <span style={{ fontSize: '0.7rem', color: '#bbb', fontWeight: '500' }}>·</span>
+   <span style={{ fontSize: '0.72rem', color: '#555', fontWeight: '700' }}>{myConfLabel}</span>
+ </div>
+
+ {/* Main: star card left, roster+outlook right — mirrors Around the League layout */}
+ <div className="season-grid" style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: '1.25rem', alignItems: 'start' }}>
+
+ {/* Left: star player hero card */}
+ <div style={{ display: 'flex', flexDirection: 'column' }}>
+ <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', border: '1px solid #ddd', padding: '0.45rem 0.75rem', marginBottom: '6px', borderRadius: '7px 7px 0 0' }}>Star Player</div>
+ <div style={{
+ borderRadius: '0 0 12px 12px', overflow: 'hidden',
+ background: `linear-gradient(175deg, ${myTeamColor}dd 0%, ${myTeamColor}88 40%, #0d0d0d 100%)`,
+ position: 'relative', display: 'flex', flexDirection: 'column',
+ border: '1px solid #ddd',
+ boxShadow: `0 8px 28px ${myTeamColor}44`,
+ }}>
+ <div style={{ position: 'absolute', bottom: 80, right: -4, fontSize: '6rem', fontWeight: '900', color: '#fff', opacity: 0.05, userSelect: 'none', lineHeight: 1 }}>{star?.Overall}</div>
+ <div style={{ flex: 1, position: 'relative', minHeight: '180px', maxHeight: '220px' }}>
+ {starUrl ? (
+ <img src={starUrl} alt={star?.Name}
+ style={{ position: 'absolute', bottom: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', filter: 'contrast(1.1) saturate(1.4) brightness(1.1) drop-shadow(0 8px 16px rgba(0,0,0,0.5))' }}
+ onError={e => e.currentTarget.style.display = 'none'} />
+ ) : (
+ <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.2 }}>
+ <img src={teamLogo(myAbbr)} alt="" style={{ width: '70px', objectFit: 'contain' }} />
+ </div>
+ )}
+ </div>
+ <div style={{ height: '1px', background: '#ddd' }} />
+ <div style={{ padding: '0.9rem 1rem 1rem', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', position: 'relative' }}>
+ <div style={{ marginBottom: '8px' }}>
+   <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#fff', lineHeight: 1.1 }}>{star?.Name}</div>
+ </div>
+ {starS && (
+ <div style={{ display: 'flex', gap: '0.9rem', marginBottom: '10px' }}>
+ {[['PTS', starS.pts], ['REB', starS.reb], ['AST', starS.ast]].map(([lbl, val]) => (
+ <div key={lbl}>
+ <div style={{ fontSize: '0.95rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
+ <div style={{ fontSize: '0.48rem', color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: '0.05em', marginTop: '2px' }}>{lbl}</div>
+ </div>
+ ))}
+ </div>
+ )}
+ {starBlurb && <p style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.85)', lineHeight: 1.5, margin: 0 }}>{starBlurb}</p>}
+ </div>
+ </div>
+ </div>
+
+ {/* Right: roster with headshots + season outlook */}
+ <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+
+ {/* Roster */}
+ <div>
+ <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', border: '1px solid #ddd', padding: '0.45rem 0.75rem', marginBottom: '6px', borderRadius: '7px 7px 0 0' }}>Starting Five</div>
+ <div style={{ borderRadius: '0 0 10px 10px', overflow: 'hidden', border: '1px solid #ddd', borderTop: 'none' }}>
+ {(() => { const _ts = teamSimStats(myLineup, (pl) => pl === star ? 'star' : 'starter'); return myLineup.map((p, i) => {
+ const s = p ? _ts.get(p.Name) : null;
+ const isStar = p && p === star;
+ const hsUrl = p ? getHeadshotUrl(p.Name) : null;
+ return (
+ <div key={i} style={{
+ display: 'flex', alignItems: 'center', gap: '0.6rem',
+ padding: '0.4rem 0.9rem',
+ background: isStar ? `${myTeamColor}12` : i % 2 === 0 ? '#fafafa' : '#fff',
+ borderBottom: i < 4 ? '1px solid #f0f0f0' : 'none',
+ borderLeft: `3px solid ${myTeamColor}`,
+ }}>
+ {/* Headshot */}
+ <div style={{ width: '34px', height: '34px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${myTeamColor}18`, border: isStar ? `2px solid ${myTeamColor}` : '2px solid #eee' }}>
+ {hsUrl ? (
+ <img src={hsUrl} alt={p?.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.15) translateY(4px)' }}
+ onError={e => { e.currentTarget.style.display = 'none'; }} />
+ ) : (
+ <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+ <span style={{ fontSize: '0.6rem', color: myTeamColor, fontWeight: '800' }}>{p?.Name?.[0] || '?'}</span>
+ </div>
+ )}
+ </div>
+ <span style={{
+ fontSize: '0.52rem', fontWeight: '800', minWidth: '26px', textAlign: 'center',
+ padding: '2px 4px', borderRadius: '3px',
+ color: isStar ? '#fff' : myTeamColor,
+ background: isStar ? myTeamColor : `${myTeamColor}18`,
+ flexShrink: 0,
+ }}>{LINEUP_LABELS[i]}</span>
+ {p ? (
+ <>
+ <span style={{ flex: 1, fontSize: '0.85rem', fontWeight: isStar ? '800' : '500', color: '#111' }}>{p.Name}</span>
+ {isStar && <span style={{ fontSize: '0.52rem', background: myTeamColor, color: '#fff', padding: '1px 6px', borderRadius: '3px', fontWeight: '800', flexShrink: 0 }}>STAR</span>}
+ {s && (
+   <div style={{ display: 'flex', gap: '6px', flexShrink: 0, marginLeft: '6px' }}>
+     {[['PTS', s.pts], ['REB', s.reb], ['AST', s.ast]].map(([lbl, val]) => (
+       <div key={lbl} style={{ textAlign: 'center', minWidth: '28px' }}>
+         <div style={{ fontSize: isStar ? '0.82rem' : '0.75rem', fontWeight: '800', color: isStar ? myTeamColor : '#333', lineHeight: 1 }}>{val}</div>
+         <div style={{ fontSize: '0.48rem', color: '#bbb', fontWeight: '700', letterSpacing: '0.04em' }}>{lbl}</div>
+       </div>
+     ))}
+   </div>
+ )}
+ </>
+ ) : <span style={{ color: '#ddd' }}>—</span>}
+ </div>
+ );
+ }); })()}
+ </div>
+ </div>
+
+ {/* Season outlook */}
+ <div style={{ flex: 1, border: '1px solid #ddd', borderRadius: '8px', overflow: 'hidden' }}>
+ <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', borderBottom: '1px solid #ddd', padding: '0.45rem 0.75rem' }}>Season Outlook</div>
+ <p style={{ fontSize: '0.83rem', lineHeight: 1.7, color: '#333', margin: 0, padding: '0.5rem 0.75rem' }}>{summary}</p>
+ </div>
+ </div>
+
+ </div>{/* end season-grid */}
+ </div>
+ );
+ })()}
+
+ {/* ── Phase 3: Standings + your team card ── */}
+ {draftFinished && showSummary && showStandings && !showPlayoffs && (() => {
+ const summary = generateTeamSummary(myLineup, myWins, myFinish, TEAM_NAMES[myAbbr], myConfSeed, simStats, simSalt);
+ const star = [...myLineup].filter(Boolean).sort((a, b) => b.Overall - a.Overall)[0];
+ const starUrl = star ? getHeadshotUrl(star.Name) : null;
+ // Usage-scaled so the star card matches the roster list
+ const starS = star ? (teamSimStats(myLineup, (pl) => pl === star ? 'star' : 'starter').get(star.Name) || simStats(star, 'star')) : null;
+
+ // League MVP: best individual performer across all teams (weighted sim stats + wins bonus)
+ // Must be on a top-10 seed to be eligible (like real MVP voting)
+ const top10Abbrs = new Set(projections.filter(t => t.finish <= 10).map(t => t.abbr));
+ const getRosterForAbbr = (abbr) =>
+ abbr === teamAbbreviations[userTeamIndex]
+ ? myLineup.filter(Boolean)
+ : (aiTeams[teamAbbreviations.indexOf(abbr)] || []);
+ const mvpCandidates = projections
+ .filter(t => top10Abbrs.has(t.abbr))
+ .flatMap(t => getRosterForAbbr(t.abbr).map(p => ({ p, team: t })));
+ const scoredMvp = mvpCandidates.map(({ p, team }) => {
+ const s = simStats(p, 'star');
+ // Performance score: stats-driven + small OVR nudge + large sim-varied random so winner changes each run
+ const perf = (s?.pts || 0) * 1.5 + (s?.reb || 0) * 0.6 + (s?.ast || 0) * 1.0
+ + p.Overall * 0.1 + (team.wins / 82) * 6
+ + _srand(_nameHash(p.Name + 'mvp' + String(simSalt)), 0) * 14;
+ return { p, team, perf };
+ }).sort((a, b) => b.perf - a.perf);
+ const mvpEntry = scoredMvp[0];
+ const leagueMvp = mvpEntry?.p || null;
+ const mvpTeam = mvpEntry?.team || projections.find(t => t.finish === 1);
+ // Usage-scaled over the MVP's own roster so his card matches his standings row
+ const mvpRoster = mvpTeam ? getRosterForAbbr(mvpTeam.abbr) : [];
+ const mvpRosterStar = [...mvpRoster].sort((a, b) => b.Overall - a.Overall)[0];
+ const mvpS = leagueMvp
+   ? (teamSimStats(mvpRoster, (pl) => pl === mvpRosterStar ? 'star' : 'starter').get(leagueMvp.Name) || simStats(leagueMvp, 'star'))
+   : null;
+ const mvpUrl = leagueMvp ? getHeadshotUrl(leagueMvp.Name) : null;
+ const mvpColor = mvpTeam ? (TEAM_COLORS[mvpTeam.abbr] || '#c9a227') : '#c9a227';
+
+ // Fake MVP season blurb — built from actual sim stats so the numbers match
+ const mvpBlurb = (() => {
+ if (!leagueMvp || !mvpS) return '';
+ const ln = leagueMvp.Name.split(' ')[1] || leagueMvp.Name;
+ const flavor = getPlayerFlavor(leagueMvp, simSalt, mvpS, 'mvp');
+ if (flavor) return `${ln} ${flavor}.`;
+ return `${ln} was the best player in the league this year — ${TEAM_NAMES[mvpTeam?.abbr]} wouldn't have gotten there without him.`;
+ })();
+
+ // Stat-based highlights — seeded per player so they're stable across renders
+ const mvpHighlights = (() => {
+ if (!leagueMvp || !mvpS) return [];
+ const hseed = _nameHash(leagueMvp.Name);
+ const sr = (offset, lo, hi) => Math.floor(lo + _srand(hseed, offset) * (hi - lo + 1));
+ const sp = (offset, arr) => arr[sr(offset, 0, arr.length - 1)];
+
+ const pts = mvpS.pts;
+ const reb = mvpS.reb;
+ const ast = mvpS.ast;
+ const stl = +(deriveStats(leagueMvp)?.stl || 1.2).toFixed(1);
+ const blk = +(deriveStats(leagueMvp)?.blk || 0.8).toFixed(1);
+
+ // Derived single-game peaks
+ const bigGame = sr(10, Math.floor(pts * 1.45 + 4), Math.floor(pts * 1.75 + 8));
+ const hotStreak = sr(11, 12, 20);
+ const streakPts = sr(12, Math.floor(pts + 5), Math.floor(pts + 12));
+ const threesMade = sr(13, 4, 9);
+ const rebGame = sr(14, Math.floor(reb * 1.5 + 2), Math.floor(reb * 2.0 + 3));
+ const astGame = sr(15, Math.floor(ast * 1.6 + 2), Math.floor(ast * 2.2 + 3));
+ const months = ['October','November','December','January','February','March','April'];
+ const opponents = ['the Lakers','the Celtics','the Heat','the Knicks','the Warriors','the Suns','the Bucks','the Nuggets','the Clippers','the Mavs'];
+ const month1 = sp(20, months);
+ const month2 = sp(21, months.filter(m => m !== month1));
+ const opp1 = sp(22, opponents);
+ const opp2 = sp(23, opponents.filter(o => o !== opp1));
+
+ // Build a pool of possible highlights, pick 3 with no repeats
+ const pool = [
+ `${bigGame} points on ${opp1} in ${month1} — the building went silent`,
+ `${hotStreak}-game stretch averaging ${streakPts} points — nobody had an answer for ${sr(30,2)===0?'a month':'six straight weeks'}`,
+ `Finished the regular season averaging ${pts} / ${reb} / ${ast} — first time that stat line has been done in years`,
+ `${threesMade} threes in a single game against ${opp2} in ${month2}`,
+ `${rebGame}-rebound performance in ${month1} — ${sr(31,0,1)===0?'dominated the glass on both ends':'basically lived in the paint all night'}`,
+ `${astGame} assists, zero turnovers against ${opp1} — ${sr(32,0,1)===0?'a masterclass in ball movement':'ran the offense like a point guard all night'}`,
+ `${stl >= 2.0 ? `Led the league in steals at ${stl} per game — turned ${sr(33,0,1)===0?'chaos into fast breaks':'defense into offense all season'}` : `${stl} steals a game — always in the passing lanes, always a problem`}`,
+ `${blk >= 1.5 ? `${blk} blocks a game — the paint was genuinely no-fly territory` : `Impactful on the defensive end in ways that don't always show up — ${blk} blocks, constant pressure`}`,
+ `Named Player of the Month in ${month1} and ${month2} — at some point it stopped being a surprise`,
+ `Carried ${TEAM_NAMES[mvpTeam?.abbr]} through a ${sr(40,5,9)}-game win streak ${sr(41,0,1)===0?`in ${month2}`:'in the second half'} — did it almost single-handedly`,
+ `${sr(42,36,52)}-point game on ${sr(43,14,22)} of ${sr(44,20,30)} shooting — couldn't be stopped`,
+ `Averaged ${streakPts} over the final ${sr(45,15,20)} games of the season — turned it up when it mattered`,
+ ];
+
+ // Pick 3 using seeded indices without repeating
+ const chosen = [];
+ const used = new Set();
+ for (let attempt = 0; chosen.length < 3 && attempt < 30; attempt++) {
+ const idx = sr(50 + attempt, 0, pool.length - 1);
+ if (!used.has(idx)) { used.add(idx); chosen.push(pool[idx]); }
+ }
+ return chosen;
+ })();
+
+ const top15 = projections.filter(t => t.finish <= 15);
+ const bot15 = projections.filter(t => t.finish > 15);
+ const rankIcon = (f) => f === 1 ? '' : f === 2 ? '' : f === 3 ? '' : null;
+
+ const StandingsRow = ({ abbr, finish, wins }) => {
+ const isMe = abbr === myAbbr;
+ const isOpp = opponentAbbrSet.has(abbr);
+ const oppName = isOpp ? opponentNameOf(abbr) : null;
+ const color = TEAM_COLORS[abbr] || '#888';
+ const icon = rankIcon(finish);
+ const isExpanded = expandedTeam === abbr;
+
+ // Get this team's roster
+ const teamIdx = teamAbbreviations.indexOf(abbr);
+ const roster = abbr === myAbbr
+   ? myLineup.filter(Boolean)
+   : (aiTeams[teamIdx] || []);
+ const slots = buildSlots(roster);
+
+ return (
+ <div style={{ marginBottom: '0', overflow: 'hidden', animationDelay: `${finish * 14}ms`, border: isExpanded ? `1px solid ${color}44` : '1px solid transparent', borderRadius: '5px', transition: 'border-color 0.15s' }}>
+   {/* Main row — fixed 24px height (box-sizing:border-box so padding never grows it) */}
+   <div
+     onClick={() => setExpandedTeam(isExpanded ? null : abbr)}
+     style={{
+       boxSizing: 'border-box', height: '24px',
+       display: 'grid', gridTemplateColumns: '22px 18px 20px 1fr 44px 12px',
+       alignItems: 'center', gap: '5px', padding: '0 6px', lineHeight: 1,
+       background: isExpanded ? `${color}14` : isMe ? `${color}18` : isOpp ? `${color}0d` : finish % 2 === 0 ? '#f9f9f9' : '#fff',
+       borderLeft: `3px solid ${color}`,
+       cursor: 'pointer',
+       userSelect: 'none',
+     }}>
+     <span style={{ fontSize: '0.62rem', color: '#bbb', fontWeight: '700', textAlign: 'right' }}>{finish}</span>
+     <span style={{ fontSize: '0.72rem', textAlign: 'center', lineHeight: 1 }}>{icon || ''}</span>
+     <img src={teamLogo(abbr)} alt={abbr} style={{ width: '16px', height: '16px', objectFit: 'contain' }} />
+     <span style={{ fontSize: '0.75rem', fontWeight: isMe || isOpp ? '800' : '500', color: '#111', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: '5px' }}>
+       {TEAM_NAMES[abbr]}
+       {isMe && <span style={{ fontSize: '0.42rem', fontWeight: '900', color, background: `${color}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em', textTransform: 'uppercase', flexShrink: 0 }}>You</span>}
+       {isOpp && <span style={{ fontSize: '0.42rem', fontWeight: '900', color, background: `${color}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em', flexShrink: 0 }}>{oppName}</span>}
+     </span>
+     <span style={{ fontSize: '0.68rem', fontWeight: '700', textAlign: 'right', color: '#999' }}>
+       {wins}–{82 - wins}
+     </span>
+     <span style={{ fontSize: '0.45rem', color: '#bbb', textAlign: 'center', transition: 'transform 0.2s', display: 'inline-block', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>▼</span>
+   </div>
+
+   {/* Expanded starting 5 */}
+   {isExpanded && (
+     <div style={{
+       background: `${color}08`,
+       padding: '6px 8px 7px 10px',
+       display: 'flex', flexDirection: 'column', gap: '3px',
+       position: 'relative', overflow: 'hidden',
+     }}>
+       <img src={teamLogo(abbr)} alt={abbr} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '80px', height: '80px', objectFit: 'contain', opacity: 0.06, pointerEvents: 'none', userSelect: 'none' }} />
+       {(() => {
+         const bestIdx = slots.reduce((bi, p, i) => p && (!slots[bi] || p.Overall > slots[bi].Overall) ? i : bi, 0);
+         const _ts = teamSimStats(slots, (pl) => pl === slots[bestIdx] ? 'star' : 'starter');
+         return slots.map((p, i) => {
+         const s = p ? _ts.get(p.Name) : null;
+         const url = p ? getHeadshotUrl(p.Name) : null;
+         return (
+           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+             <span style={{ fontSize: '0.52rem', fontWeight: '800', color: color, width: '22px', textAlign: 'right', flexShrink: 0 }}>{LINEUP_SLOTS[i]}</span>
+             <div style={{ width: '22px', height: '22px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${color}18`, border: '2px solid #eee' }}>
+               {url ? (
+                 <img src={url} alt={p?.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.0) translateY(2px)' }}
+                   onError={e => { e.currentTarget.style.display = 'none'; }} />
+               ) : (
+                 <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                   <span style={{ fontSize: '0.55rem', color: color, fontWeight: '800' }}>{p?.Name?.[0] || '?'}</span>
+                 </div>
+               )}
+             </div>
+             <span style={{ fontSize: '0.68rem', fontWeight: '600', color: '#111', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+               {p ? p.Name : <span style={{ color: '#ccc' }}>—</span>}
+             </span>
+             {s && (
+               <span style={{ fontSize: '0.58rem', color: '#888', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                 {s.pts}p · {s.reb}r · {s.ast}a
+               </span>
+             )}
+           </div>
+         );
+       });
+       })()}
+     </div>
+   )}
+ </div>
+ );
+ };
+
+ // ── All-NBA Teams ──
+ // Gather every player from all 30 rosters with their team abbr.
+ // User's roster is added first so their players always win dedup.
+ const _myRosterPlayers = myLineup.filter(Boolean).map(p => ({ ...p, teamAbbr: myAbbr }));
+ const _myPlayerNames = new Set(_myRosterPlayers.map(p => p.Name));
+ const _aiPlayers = teamAbbreviations.flatMap((abbr, idx) => {
+   if (abbr === myAbbr) return [];
+   return (aiTeams[idx] || [])
+     .filter(p => !_myPlayerNames.has(p.Name)) // deduplicate: skip any player already on user's team
+     .map(p => ({ ...p, teamAbbr: abbr }));
+ });
+ const allPlayers = [..._myRosterPlayers, ..._aiPlayers];
+
+ // League-wide usage-scaled stats (per team) so All-League numbers match the
+ // rosters shown everywhere else.
+ const leagueTs = new Map();
+ teamAbbreviations.forEach((abbr) => {
+   const r = getRosterForAbbr(abbr).filter(Boolean);
+   if (!r.length) return;
+   const st = [...r].sort((a, b) => b.Overall - a.Overall)[0];
+   teamSimStats(r, (pl) => pl === st ? 'star' : 'starter').forEach((v, k) => { if (!leagueTs.has(k)) leagueTs.set(k, v); });
+ });
+
+ // Score each player for All-NBA consideration.
+ // Use real derived stats (not simStats) so defensive/playmaking value shows up.
+ // A 18pt/10reb/3ast player or 15pt/4reb/10ast player should be in the mix.
+ const scoredAll = allPlayers.map(p => {
+ const s = leagueTs.get(p.Name) || simStats(p, 'star');
+ const d = deriveStats(p) || {};
+ // Scoring is weighted but not dominant — playmaking and defense count
+ const base = (s?.pts || 0) * 1.0
+ + (s?.reb || 0) * 0.7    // rebounders matter (Gobert, Jokic)
+ + (s?.ast || 0) * 0.9    // playmakers matter (CP3-type)
+ + (d.stl || 0) * 2.0     // steals boost (two-way wings)
+ + (d.blk || 0) * 1.5     // blocks boost (rim protectors)
+ + p.Overall * 0.25;
+ const nudge = (_srand(_nameHash(p.Name + 'allnba'), 0) - 0.5) * 12;
+ return { ...p, s, score: base + nudge };
+ }).sort((a, b) => b.score - a.score);
+
+ // MVP is guaranteed a First Team spot
+ const usedPlayers = new Set();
+ const mvpSeedPlayer = leagueMvp ? (scoredAll.find(p => p.Name === leagueMvp.Name) || { ...leagueMvp, s: leagueTs.get(leagueMvp.Name) || simStats(leagueMvp, 'star'), score: 999 }) : null;
+ if (mvpSeedPlayer) usedPlayers.add(mvpSeedPlayer.Name);
+
+ const fillTeam = (startingRoster = []) => {
+ const slots = ['G','G','F','F','C'];
+ const team = [...startingRoster];
+ const remainingSlots = [...slots];
+ for (const seeded of startingRoster) {
+ const pos = (seeded.Position || '').toUpperCase();
+ const matchIdx = remainingSlots.findIndex(slot =>
+ (slot === 'G' && (pos.includes('PG') || pos.includes('SG') || pos.startsWith('G'))) ||
+ (slot === 'F' && (pos.includes('SF') || pos.includes('PF') || pos.startsWith('F'))) ||
+ (slot === 'C' && pos.includes('C'))
+ );
+ if (matchIdx !== -1) remainingSlots.splice(matchIdx, 1);
+ else remainingSlots.pop();
+ }
+ for (const slot of remainingSlots) {
+ const pick = scoredAll.find(p => {
+ if (usedPlayers.has(p.Name)) return false;
+ const pos = (p.Position || '').toUpperCase();
+ if (slot === 'G') return pos.includes('PG') || pos.includes('SG') || pos.startsWith('G');
+ if (slot === 'F') return pos.includes('SF') || pos.includes('PF') || pos.startsWith('F');
+ if (slot === 'C') return pos.includes('C');
+ return false;
+ });
+ if (pick) { usedPlayers.add(pick.Name); team.push(pick); }
+ }
+ while (team.length < 5) {
+ const fill = scoredAll.find(p => !usedPlayers.has(p.Name));
+ if (!fill) break;
+ usedPlayers.add(fill.Name);
+ team.push(fill);
+ }
+ return team;
+ };
+
+ const allNBATeams = [
+ fillTeam(mvpSeedPlayer ? [mvpSeedPlayer] : []),
+ fillTeam(),
+ fillTeam(),
+ ];
+ const allNBALabels = ['All-NBA First Team', 'All-NBA Second Team', 'All-NBA Third Team'];
+
+ return (
+ <div style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1000px', margin: '0 auto', animation: 'fadeUp 0.4s ease both' }}>
+
+ {/* Header — full-width dark hero, same format as playoffs page */}
+ <div style={{
+   background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
+   borderRadius: '14px',
+   padding: '1.1rem 1.4rem',
+   marginBottom: '1rem',
+   display: 'flex',
+   alignItems: 'center',
+   gap: '1rem',
+   position: 'relative',
+   overflow: 'hidden',
+   boxShadow: '0 4px 24px rgba(0,0,0,0.22)',
+ }}>
+   <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
+   <button onClick={() => setShowStandings(false)} style={{ fontSize: '0.72rem', padding: '5px 12px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+     ← Your Season
+   </button>
+   <div style={{ flex: 1 }}>
+     <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
+     <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Around the League</div>
+   </div>
+   <button
+   onClick={() => {
+   if (!playoffData) {
+     const pd = buildPlayoffs();
+     if (pd) { setPlayoffData(pd); setPlayoffPhase(0); }
+   }
+   setShowPlayoffs(true);
+   setExpandedTeam(null);
+   }}
+   style={{ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap', flexShrink: 0 }}
+   >
+   NBA Playoffs →
+   </button>
+ </div>
+
+ {/* MVP + Standings side by side */}
+ <div className="standings-grid" style={{ display: 'grid', gridTemplateColumns: '260px 1fr 1fr', gap: '1rem', alignItems: 'start' }}>
+
+ {/* MVP column */}
+ {leagueMvp && (
+ <div style={{ display: 'flex', flexDirection: 'column' }}>
+ <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', border: '1px solid #ddd', padding: '0.45rem 0.75rem', marginBottom: '6px', borderRadius: '7px 7px 0 0' }}>League MVP</div>
+ <div style={{
+ borderRadius: '0 0 12px 12px', overflow: 'hidden',
+ background: `linear-gradient(175deg, ${mvpColor}dd 0%, ${mvpColor}88 40%, #0d0d0d 100%)`,
+ position: 'relative', display: 'flex', flexDirection: 'column',
+ border: '1px solid #ddd',
+ boxShadow: `0 8px 28px ${mvpColor}44`,
+ }}>
+ {/* OVR watermark */}
+ <div style={{ position: 'absolute', bottom: 100, right: -4, fontSize: '6rem', fontWeight: '900', color: '#fff', opacity: 0.05, userSelect: 'none', lineHeight: 1 }}>{leagueMvp.Overall}</div>
+
+ {/* Photo */}
+ <div style={{ flex: 1, position: 'relative', minHeight: '180px', maxHeight: '220px' }}>
+ {mvpUrl ? (
+ <img src={mvpUrl} alt={leagueMvp.Name}
+ style={{ position: 'absolute', bottom: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', filter: 'contrast(1.1) saturate(1.4) brightness(1.1) drop-shadow(0 8px 16px rgba(0,0,0,0.5))' }}
+ onError={e => e.currentTarget.style.display = 'none'} />
+ ) : (
+ <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.2 }}>
+ <img src={teamLogo(mvpTeam?.abbr)} alt="" style={{ width: '70px', objectFit: 'contain' }} />
+ </div>
+ )}
+ {/* team logo in the photo's top-right corner (never collides with the name) */}
+ <img src={teamLogo(mvpTeam?.abbr)} alt="" style={{ position: 'absolute', top: '8px', right: '8px', width: '30px', height: '30px', objectFit: 'contain', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))' }} />
+ </div>
+
+ <div style={{ height: '1px', background: '#ddd' }} />
+ {/* Name plate */}
+ <div style={{ padding: '0.9rem 1rem 1rem', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', position: 'relative' }}>
+ <div style={{ marginBottom: '8px' }}>
+   <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#fff', lineHeight: 1.1 }}>{leagueMvp.Name}</div>
+ </div>
+ {mvpS && (
+ <div style={{ display: 'flex', gap: '0.9rem', marginBottom: '10px' }}>
+ {[['PTS', mvpS.pts], ['REB', mvpS.reb], ['AST', mvpS.ast]].map(([lbl, val]) => (
+ <div key={lbl}>
+ <div style={{ fontSize: '0.95rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
+ <div style={{ fontSize: '0.48rem', color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: '0.05em', marginTop: '2px' }}>{lbl}</div>
+ </div>
+ ))}
+ </div>
+ )}
+ {mvpBlurb && <p style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.85)', lineHeight: 1.5, margin: 0 }}>{mvpBlurb}</p>}
+ </div>
+ </div>
+ </div>
+ )}
+
+ {/* Standings two cols */}
+ <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column' }}>
+   <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', border: '1px solid #ddd', padding: '0.45rem 0.75rem', marginBottom: '6px', borderRadius: '7px 7px 0 0' }}>Regular Season Standings</div>
+   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0' }}>
+     <div>{top15.map(t => <StandingsRow key={t.abbr} {...t} />)}</div>
+     <div>{bot15.map(t => <StandingsRow key={t.abbr} {...t} />)}</div>
+   </div>
+ </div>
+ </div>
+
+ {/* All-NBA Teams */}
+ <div style={{ marginTop: '1.5rem' }}>
+ <div className="all-nba-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem' }}>
+ {allNBATeams.map((team, ti) => (
+ <div key={ti} style={{
+ borderRadius: '10px', overflow: 'hidden',
+ border: '1px solid #efefef',
+ boxShadow: '0 1px 6px rgba(0,0,0,0.05)',
+ }}>
+ <div style={{
+ padding: '0.45rem 0.75rem',
+ background: '#f0f0f0', border: '1px solid #ddd',
+ }}>
+ <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555' }}>{allNBALabels[ti]}</div>
+ </div>
+ {team.map((p, pi) => {
+ const isMyPlayer = p.teamAbbr === myAbbr;
+ const color = TEAM_COLORS[p.teamAbbr] || '#888';
+ const hsUrl = getHeadshotUrl(p.Name);
+ return (
+ <div key={pi} style={{
+ display: 'flex', alignItems: 'center', gap: '0.5rem',
+ padding: '0.35rem 0.75rem',
+ background: isMyPlayer ? `${myTeamColor}10` : pi % 2 === 0 ? '#fafafa' : '#fff',
+ borderTop: '1px solid #f5f5f5',
+ borderLeft: `3px solid ${color}`,
+ }}>
+ <img src={teamLogo(p.teamAbbr)} alt={p.teamAbbr} style={{ width: '16px', height: '16px', objectFit: 'contain', flexShrink: 0, opacity: 0.8 }} />
+ <div style={{ width: '26px', height: '26px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: '#eee', border: '2px solid #eee' }}>
+   {hsUrl ? (
+     <img src={hsUrl} alt={p.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.0) translateY(2px)' }}
+       onError={e => { e.currentTarget.style.display = 'none'; }} />
+   ) : (
+     <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+       <span style={{ fontSize: '0.55rem', color, fontWeight: '800' }}>{p.Name?.[0] || '?'}</span>
+     </div>
+   )}
+ </div>
+ <span style={{ flex: 1, fontSize: '0.74rem', fontWeight: isMyPlayer ? '800' : '500', color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+ {p.Name}
+ </span>
+ {p.s && <span style={{ fontSize: '0.62rem', color: '#bbb', flexShrink: 0 }}>{p.s.pts}/{p.s.reb}/{p.s.ast}</span>}
+ </div>
+ );
+ })}
+ </div>
+ ))}
+ </div>
+ </div>
+
+ </div>
+ );
+ })()}
+ {/* ── Playoffs ── */}
+ {draftFinished && showPlayoffs && playoffData && (() => {
+ const myAbbr = teamAbbreviations[userTeamIndex];
+ const { eSeeds, wSeeds, eR1, wR1, eR2, wR2, eCF, wCF, finals, mvp, champion } = playoffData;
+ const champColor = TEAM_COLORS[champion] || '#c9a227';
+ const userWon = champion === myAbbr;
+ // In multiplayer only the host advances the shared playoff rounds; guests
+ // browse freely and follow the host's phase via Firebase.
+ const isHost = gameMode !== 'multiplayer' || lobbyPlayerId === lobbyData?.host;
+
+ // Figure out if/when user was eliminated
+ const userInPlayoffs = [...eSeeds, ...wSeeds].some(t => t.abbr === myAbbr);
+ const allSeries = [
+ { round: 1, phase: 1, seriesList: [...eR1, ...wR1] },
+ { round: 2, phase: 2, seriesList: [...eR2, ...wR2] },
+ { round: 3, phase: 3, seriesList: [eCF, wCF] },
+ { round: 4, phase: 4, seriesList: [finals] },
+ ];
+ let userElimRound = null, userElimPhase = null, userElimSeries = null;
+ for (const { round, phase, seriesList } of allSeries) {
+ const s = seriesList.find(s => s.loser === myAbbr);
+ if (s) { userElimRound = round; userElimPhase = phase; userElimSeries = s; break; }
+ }
+ const roundNames = ['', 'First Round', 'Conference Semifinals', 'Conference Finals', 'NBA Finals'];
+ // Show a season-over message when a playoff team is eliminated (any round,
+ // including the Finals). Teams that missed the playoffs get no toast.
+ const elimVisible = !userWon && userInPlayoffs && userElimPhase !== null && playoffPhase >= userElimPhase;
+
+ const advancePhase = () => {
+ setPlayoffAnimating(true);
+ setTimeout(() => {
+   setPlayoffPhase(p => {
+     const next = p + 1;
+     if (next >= 4) setTimeout(() => { setChampModalOpen(false); setChampModalDismissed(true); }, 400);
+     return next;
+   });
+   setPlayoffAnimating(false);
+ }, 600);
+ };
+ const roundLabels = ['First Round', 'Conference Semifinals', 'Conference Finals', 'NBA Finals'];
+ const btnLabels = roundLabels.map(r => `Simulate ${r}`);
+
+ // Star player headshot per team for bracket
+ const starUrlOf = (abbr) => {
+   const idx = teamAbbreviations.indexOf(abbr);
+   const roster = abbr === myAbbr ? myLineup.filter(Boolean) : (aiTeams[idx] || []);
+   const star = roster.filter(Boolean).sort((a, b) => b.Overall - a.Overall)[0];
+   return star ? getHeadshotUrl(star.Name) : null;
+ };
+
+ // ── Head-to-head preview ──
+ // Find the user's matchup in the NEXT round to be simulated
+ const upcomingSeriesLists = [
+ [...eR1, ...wR1],   // phase 0 → about to sim R1
+ [...eR2, ...wR2],   // phase 1 → about to sim R2
+ [eCF, wCF],         // phase 2 → about to sim CF
+ [finals],           // phase 3 → about to sim Finals
+ ];
+ // Look in current phase first, then scan all phases for user's next/current matchup
+ let upcomingSeries = (upcomingSeriesLists[playoffPhase] || []).find(s => s.home === myAbbr || s.away === myAbbr);
+ if (!upcomingSeries) {
+   for (const list of upcomingSeriesLists) {
+     const found = list.find(s => s.home === myAbbr || s.away === myAbbr);
+     if (found) { upcomingSeries = found; break; }
+   }
+ }
+
+ const h2hOpponent = upcomingSeries
+ ? (upcomingSeries.home === myAbbr ? upcomingSeries.away : upcomingSeries.home)
+ : null;
+
+ const getRoster = (abbr) => {
+ if (abbr === myAbbr) return myLineup.filter(Boolean);
+ return aiTeams[teamAbbreviations.indexOf(abbr)] || [];
+ };
+
+ const getTop3 = (abbr) =>
+ getRoster(abbr).sort((a, b) => b.Overall - a.Overall).slice(0, 3);
+
+ const myRating = projections.find(t => t.abbr === myAbbr)?.rating || 50;
+ const oppRating = h2hOpponent ? (projections.find(t => t.abbr === h2hOpponent)?.rating || 50) : 50;
+ const totalRating = myRating + oppRating;
+ const myWinPct = Math.round((myRating / totalRating) * 100);
+
+ // seed number lookups
+ const eSeedOf = Object.fromEntries(eSeeds.map((t, i) => [t.abbr, i + 1]));
+ const wSeedOf = Object.fromEntries(wSeeds.map((t, i) => [t.abbr, i + 1]));
+ const seedOf = (abbr) => eSeedOf[abbr] || wSeedOf[abbr] || '';
+
+ // show abbr only if prior round is done
+ const show = (abbr, minPhase) => playoffPhase >= minPhase ? abbr : null;
+
+ // R1 display order: 1v8 top, 4v5 next, 2v7 then, 3v6 bottom
+ // eR1[0]=1v8, eR1[1]=2v7, eR1[2]=3v6, eR1[3]=4v5
+ const eR1d = [eR1[0], eR1[3], eR1[1], eR1[2]];
+ const wR1d = [wR1[0], wR1[3], wR1[1], wR1[2]];
+ // eR2[0] = top semi (1/8 winner v 4/5 winner), eR2[1] = bot semi
+
+ return (
+ <div style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1060px', margin: '0 auto', animation: 'fadeUp 0.4s ease both', background: '#f7f7f9', minHeight: '100vh', borderRadius: '0' }}>
+
+ {/* Header — dark playoff hero */}
+ <div className="playoff-header" style={{
+   background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
+   borderRadius: '14px',
+   padding: '1.1rem 1.4rem',
+   marginBottom: '1rem',
+   display: 'flex',
+   alignItems: 'center',
+   gap: '1rem',
+   position: 'relative',
+   overflow: 'hidden',
+   boxShadow: '0 4px 24px rgba(0,0,0,0.22)',
+ }}>
+   {/* Subtle radial glow */}
+   <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
+ <button onClick={() => setShowPlayoffs(false)} style={{ fontSize: '0.72rem', padding: '5px 12px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+ ← Standings
+ </button>
+ <div style={{ flex: 1 }}>
+   <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
+   <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>NBA Playoffs</div>
+ </div>
+ {playoffPhase < 4 ? (
+ <button
+ onClick={() => {
+   const nextPhase = playoffPhase + 1;
+   // Chain-run remaining rounds if: user not in playoffs, OR user eliminated this round
+   const shouldChain = !userInPlayoffs || (userElimPhase !== null && nextPhase > userElimPhase);
+   if (shouldChain) {
+     setPlayoffAnimating(true);
+     const runFrom = (phase) => {
+       setTimeout(() => {
+         const next = phase + 1;
+         setPlayoffPhase(next);
+         if (next >= 4) {
+           setPlayoffAnimating(false);
+           setTimeout(() => { setChampModalOpen(false); setChampModalDismissed(true); }, 400);
+         } else {
+           setTimeout(() => runFrom(next), 900);
+         }
+       }, 600);
+     };
+     runFrom(playoffPhase);
+   } else {
+     advancePhase();
+   }
+ }}
+ disabled={playoffAnimating}
+ style={{
+ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px',
+ border: 'none', cursor: playoffAnimating ? 'default' : 'pointer',
+ background: playoffAnimating ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.95)', color: '#111',
+ transition: 'background 0.2s', whiteSpace: 'nowrap',
+ }}
+ >
+ {playoffAnimating ? 'Simulating...' : (userInPlayoffs && userElimPhase === null && !userWon ? btnLabels[playoffPhase] : 'Simulate Playoffs')}
+ </button>
+ ) : gameMode === 'multiplayer' ? (
+ <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+ <button
+ onClick={leaveLobby}
+ style={{
+ padding: '8px 16px', fontSize: '0.78rem', fontWeight: '800', borderRadius: '8px',
+ border: '1px solid rgba(255,255,255,0.35)', cursor: 'pointer', whiteSpace: 'nowrap',
+ background: 'rgba(0,0,0,0.18)', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)',
+ }}
+ >
+ Leave
+ </button>
+ <button
+ onClick={toggleRematchReady}
+ style={{
+ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px',
+ border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+ background: myRematchReady ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.95)',
+ color: myRematchReady ? '#fff' : '#111', textShadow: myRematchReady ? '0 1px 4px rgba(0,0,0,0.4)' : 'none',
+ }}
+ >
+ {myRematchReady ? `Ready · ${rematchReadyCount}/${lobbyPlayerCount}` : 'Run it back →'}
+ </button>
+ </div>
+ ) : (
+ <button
+ onClick={resetGame}
+ style={{
+ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px',
+ border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+ background: 'rgba(255,255,255,0.95)', color: '#111',
+ }}
+ >
+ Play Again
+ </button>
+ )}
+ </div>{/* end dark header */}
+
+ {/* Head-to-head matchup preview */}
+ {userInPlayoffs && playoffPhase < 4 && h2hOpponent && !(userElimPhase !== null && playoffPhase >= userElimPhase) && (() => {
+ const oppColor = TEAM_COLORS[h2hOpponent] || '#888';
+ const myTop3 = getTop3(myAbbr);
+ const oppTop3 = getTop3(h2hOpponent);
+ // Usage-scaled over each FULL roster so these numbers match every other panel
+ const myStar = getRoster(myAbbr).sort((a, b) => b.Overall - a.Overall)[0];
+ const oppStar = getRoster(h2hOpponent).sort((a, b) => b.Overall - a.Overall)[0];
+ const myTs = teamSimStats(getRoster(myAbbr), (pl) => pl === myStar ? 'star' : 'starter');
+ const oppTs = teamSimStats(getRoster(h2hOpponent), (pl) => pl === oppStar ? 'star' : 'starter');
+ const roundLabel = roundNames[playoffPhase + 1];
+ return (
+ <div className="matchup-card" style={{
+ maxWidth: '560px', margin: '0 auto 0.9rem',
+ borderRadius: '12px', overflow: 'hidden',
+ border: `1px solid ${myTeamColor}33`,
+ background: '#fff',
+ boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
+ animation: 'fadeUp 0.3s ease both',
+ }}>
+ {/* Header */}
+ <div style={{
+ display: 'flex', alignItems: 'center', justifyContent: 'center',
+ gap: '0.5rem', padding: '0.5rem 1rem',
+ background: `linear-gradient(90deg, ${myTeamColor}18, ${oppColor}18)`,
+ borderBottom: '1px solid #f0f0f0',
+ }}>
+ <span style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.13em', color: '#888' }}>Your {roundLabel} Matchup</span>
+ </div>
+ {/* Teams */}
+ <div className="h2h-teams" style={{ display: 'flex' }}>
+ {/* My team */}
+ <div style={{ flex: 1, padding: '0.85rem 1rem 0.85rem 1.1rem' }}>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem' }}>
+ <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '28px', height: '28px', objectFit: 'contain' }} />
+ <div>
+ <div style={{ fontSize: '0.76rem', fontWeight: '900', color: myTeamColor }}>{TEAM_NAMES[myAbbr]}</div>
+ <div style={{ fontSize: '0.58rem', color: '#aaa' }}>{myWins}–{myLosses}</div>
+ </div>
+ </div>
+ {myTop3.map((p, i) => {
+ const s = myTs.get(p.Name) || simStats(p, i === 0 ? 'star' : 'starter');
+ const hsUrl = getHeadshotUrl(p.Name);
+ return (
+ <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 0', borderTop: '1px solid #f2f2f2' }}>
+   <div style={{ width: '26px', height: '26px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${myTeamColor}18`, border: `2px solid ${i === 0 ? myTeamColor : '#eee'}` }}>
+     {hsUrl ? <img src={hsUrl} alt={p.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.0) translateY(2px)' }} onError={e => { e.currentTarget.style.display='none'; }} />
+     : <div style={{ width:'100%',height:'100%',display:'flex',alignItems:'center',justifyContent:'center' }}><span style={{ fontSize:'0.55rem',color:myTeamColor,fontWeight:'800' }}>{p.Name?.[0]}</span></div>}
+   </div>
+   <span style={{ flex: 1, fontSize: '0.72rem', fontWeight: i === 0 ? '800' : '500', color: '#111' }}>{p.Name}</span>
+   <span style={{ fontSize: '0.64rem', color: '#999' }}>{s?.pts}/{s?.reb}/{s?.ast}</span>
+ </div>
+ );
+ })}
+ </div>
+ {/* Win probability — center column, visually separated by bg */}
+ <div className="h2h-center" style={{ width: '80px', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.5rem 0.4rem', gap: '0.35rem', background: '#f9f9f9', borderLeft: '1px solid #ececec', borderRight: '1px solid #ececec' }}>
+ <div style={{ fontSize: '0.44rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#bbb', textAlign: 'center' }}>Win prob</div>
+ <div style={{ width: '100%', height: '7px', borderRadius: '4px', overflow: 'hidden', background: `${oppColor}28` }}>
+ <div style={{ width: `${myWinPct}%`, height: '100%', background: myTeamColor, borderRadius: '4px', transition: 'width 0.6s ease' }} />
+ </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
+ <span style={{ fontSize: '0.62rem', fontWeight: '900', color: myTeamColor }}>{myWinPct}%</span>
+ <span style={{ fontSize: '0.62rem', fontWeight: '900', color: oppColor }}>{100 - myWinPct}%</span>
+ </div>
+ </div>
+ {/* Opponent */}
+ <div style={{ flex: 1, padding: '0.85rem 1.1rem 0.85rem 1rem' }}>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem', flexDirection: 'row-reverse' }}>
+ <img src={teamLogo(h2hOpponent)} alt={h2hOpponent} style={{ width: '28px', height: '28px', objectFit: 'contain' }} />
+ <div style={{ textAlign: 'right' }}>
+ <div style={{ fontSize: '0.76rem', fontWeight: '900', color: oppColor }}>{TEAM_NAMES[h2hOpponent]}</div>
+ <div style={{ fontSize: '0.58rem', color: '#aaa' }}>{projections.find(t=>t.abbr===h2hOpponent)?.wins}–{82-(projections.find(t=>t.abbr===h2hOpponent)?.wins||0)}</div>
+ </div>
+ </div>
+ {oppTop3.map((p, i) => {
+ const s = oppTs.get(p.Name) || simStats(p, i === 0 ? 'star' : 'starter');
+ const hsUrl = getHeadshotUrl(p.Name);
+ return (
+ <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 0', borderTop: '1px solid #f2f2f2', flexDirection: 'row-reverse' }}>
+   <div style={{ width: '26px', height: '26px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${oppColor}18`, border: `2px solid ${i === 0 ? oppColor : '#eee'}` }}>
+     {hsUrl ? <img src={hsUrl} alt={p.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.0) translateY(2px)' }} onError={e => { e.currentTarget.style.display='none'; }} />
+     : <div style={{ width:'100%',height:'100%',display:'flex',alignItems:'center',justifyContent:'center' }}><span style={{ fontSize:'0.55rem',color:oppColor,fontWeight:'800' }}>{p.Name?.[0]}</span></div>}
+   </div>
+   <span style={{ flex: 1, fontSize: '0.72rem', fontWeight: i === 0 ? '800' : '500', color: '#111', textAlign: 'right' }}>{p.Name}</span>
+   <span style={{ fontSize: '0.64rem', color: '#999' }}>{s?.pts}/{s?.reb}/{s?.ast}</span>
+ </div>
+ );
+ })}
+ </div>
+ </div>
+ </div>
+ );
+ })()}
+
+ {/* Conference + round labels */}
+ {(() => {
+ const colW = 124, finW = 150, gap = 6;
+ const sideW = colW * 3 + gap * 2;
+ const totalW = sideW * 2 + finW + gap * 2;
+ return (
+   <div style={{ width: totalW, margin: '0 auto' }}>
+     {/* Round labels */}
+     <div style={{ display: 'flex', gap: `${gap}px`, marginBottom: '8px' }}>
+       {['First Round','Conf Semis','Conf Finals','NBA Finals','Conf Finals','Conf Semis','First Round'].map((lbl, i) => (
+         <div key={i} style={{
+           width: i === 3 ? finW : colW,
+           fontSize: '0.46rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em',
+           textAlign: 'center', padding: '0.4rem 0.5rem',
+           background: '#f0f0f0', border: '1px solid #ddd', borderRadius: '6px',
+           color: i === 3 ? '#b8860b' : '#555',
+         }}>{lbl}</div>
+       ))}
+     </div>
+   </div>
+ );
+ })()}
+
+ {/* Full bracket — always visible, scores reveal per phase */}
+ <div className="bracket-scroll"><div style={{ minWidth: 'max-content', margin: '0 auto' }}><div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', justifyContent: 'center' }}>
+
+ {/* West R1 */}
+ <BCol width={124} cards={wR1d.map((s, i) => (
+ <MatchCard key={i}
+ homeAbbr={s.home} awayAbbr={s.away}
+ homeSeed={wSeedOf[s.home]} awaySeed={wSeedOf[s.away]}
+ series={s} scoreVisible={playoffPhase >= 1} animDelay={i * 70}
+ myAbbr={myAbbr} myTeamColor={myTeamColor} oppAbbrs={opponentAbbrSet}
+ />
+ ))} />
+
+ {/* West Semis */}
+ <BCol width={124} cards={[wR2[0], wR2[1]].map((s, i) => (
+ <MatchCard key={i}
+ homeAbbr={show(s.home, 1)} awayAbbr={show(s.away, 1)}
+ homeSeed={wSeedOf[s.home]} awaySeed={wSeedOf[s.away]}
+ series={s} scoreVisible={playoffPhase >= 2} animDelay={i * 90}
+ myAbbr={myAbbr} myTeamColor={myTeamColor} oppAbbrs={opponentAbbrSet}
+ />
+ ))} />
+
+ {/* West CF */}
+ <BCol width={124} cards={[
+ <MatchCard
+ homeAbbr={show(wCF.home, 2)} awayAbbr={show(wCF.away, 2)}
+ homeSeed={wSeedOf[wCF.home]} awaySeed={wSeedOf[wCF.away]}
+ series={wCF} scoreVisible={playoffPhase >= 3}
+ myAbbr={myAbbr} myTeamColor={myTeamColor} oppAbbrs={opponentAbbrSet}
+ />
+ ]} />
+
+ {/* NBA Finals (center) */}
+ <BCol width={150} cards={[
+ <MatchCard
+ homeAbbr={show(finals.home, 3)} awayAbbr={show(finals.away, 3)}
+ homeSeed={seedOf(finals.home)} awaySeed={seedOf(finals.away)}
+ series={finals} scoreVisible={playoffPhase >= 4}
+ isFinals myAbbr={myAbbr} myTeamColor={myTeamColor} oppAbbrs={opponentAbbrSet}
+ />
+ ]} />
+
+ {/* East CF */}
+ <BCol width={124} cards={[
+ <MatchCard
+ homeAbbr={show(eCF.home, 2)} awayAbbr={show(eCF.away, 2)}
+ homeSeed={eSeedOf[eCF.home]} awaySeed={eSeedOf[eCF.away]}
+ series={eCF} scoreVisible={playoffPhase >= 3}
+ myAbbr={myAbbr} myTeamColor={myTeamColor} oppAbbrs={opponentAbbrSet}
+ />
+ ]} />
+
+ {/* East Semis */}
+ <BCol width={124} cards={[eR2[0], eR2[1]].map((s, i) => (
+ <MatchCard key={i}
+ homeAbbr={show(s.home, 1)} awayAbbr={show(s.away, 1)}
+ homeSeed={eSeedOf[s.home]} awaySeed={eSeedOf[s.away]}
+ series={s} scoreVisible={playoffPhase >= 2} animDelay={i * 90}
+ myAbbr={myAbbr} myTeamColor={myTeamColor} oppAbbrs={opponentAbbrSet}
+ />
+ ))} />
+
+ {/* East R1 */}
+ <BCol width={124} cards={eR1d.map((s, i) => (
+ <MatchCard key={i}
+ homeAbbr={s.home} awayAbbr={s.away}
+ homeSeed={eSeedOf[s.home]} awaySeed={eSeedOf[s.away]}
+ series={s} scoreVisible={playoffPhase >= 1} animDelay={i * 70}
+ myAbbr={myAbbr} myTeamColor={myTeamColor} oppAbbrs={opponentAbbrSet}
+ />
+ ))} />
+ </div>
+
+ {/* FMVP card — inside the bracket's centered scroll context so it tracks the
+     bracket on resize instead of drifting against a page-centered baseline */}
+ {champModalDismissed && mvp && (() => {
+   const mvpUrl = getHeadshotUrl(mvp.Name);
+   // Usage-scaled over the champion's roster (finals context)
+   const champR = getRoster(champion).filter(Boolean);
+   const champStar = [...champR].sort((a, b) => b.Overall - a.Overall)[0];
+   const mvpS = teamSimStats(champR, (pl) => pl === champStar ? 'star' : 'starter', 'finals').get(mvp.Name) || simStats(mvp, 'star', 'finals');
+   const prevTitles = TEAM_TITLES[champion] || 0;
+   const total = prevTitles + 1;
+   const suffix = total === 1 ? 'st' : total === 2 ? 'nd' : total === 3 ? 'rd' : 'th';
+   const cardStyle = { width: '300px', height: '110px', borderRadius: '12px', overflow: 'hidden', background: '#fff', border: `1px solid ${champColor}33`, borderTop: `3px solid ${champColor}`, boxShadow: `0 6px 20px ${champColor}44`, display: 'flex', position: 'relative', animation: 'fadeUp 0.4s ease both' };
+   return (
+     <div style={{ display: 'flex', justifyContent: 'center', marginTop: '-8rem' }}>
+       <div style={{ width: '240px', borderRadius: '12px', overflow: 'hidden', background: '#fff', border: `1px solid ${champColor}33`, borderTop: `3px solid ${champColor}`, boxShadow: `0 6px 20px ${champColor}44`, display: 'flex', flexDirection: 'column', animation: 'fadeUp 0.4s ease both' }}>
+         {/* Top: team */}
+         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '0.75rem 1rem' }}>
+           <img src={teamLogo(champion)} style={{ width: '40px', height: '40px', objectFit: 'contain' }} />
+           <div>
+             <div style={{ fontSize: '0.42rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.14em', color: champColor, marginBottom: '2px' }}>2026-27 NBA Champions</div>
+             <div style={{ fontSize: '0.9rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{TEAM_NAMES[champion]}</div>
+             <div style={{ fontSize: '0.42rem', fontWeight: '700', color: '#999', textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: '3px' }}>{total}{suffix} NBA Title</div>
+           </div>
+         </div>
+         {/* Divider */}
+         <div style={{ height: '1px', background: `${champColor}22` }} />
+         {/* Bottom: FMVP with headshot */}
+         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '0.75rem 1rem' }}>
+           <img src={mvpUrl} style={{ width: '48px', height: '48px', objectFit: 'cover', objectPosition: 'top center', borderRadius: '50%', border: `2px solid ${champColor}44` }} />
+           <div>
+             <div style={{ fontSize: '0.42rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.14em', color: champColor, marginBottom: '2px' }}>Finals MVP</div>
+             <div style={{ fontSize: '0.88rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{mvp.Name}</div>
+             {mvpS && <div style={{ display: 'flex', gap: '0.6rem', marginTop: '4px', justifyContent: 'center' }}>
+               {[['PTS', mvpS.pts], ['REB', mvpS.reb], ['AST', mvpS.ast]].map(([lbl, val]) => (
+                 <div key={lbl} style={{ textAlign: 'center' }}>
+                   <div style={{ fontSize: '0.75rem', fontWeight: '900', color: champColor, lineHeight: 1 }}>{val}</div>
+                   <div style={{ fontSize: '0.36rem', color: '#bbb', fontWeight: '700', letterSpacing: '0.04em' }}>{lbl}</div>
+                 </div>
+               ))}
+             </div>}
+           </div>
+         </div>
+       </div>
+     </div>
+   );
+ })()}
+ </div></div>
+
+ {/* Elimination toast overlay — centered, dismissible */}
+ {elimVisible && !elimToastDismissed && (() => {
+ const opponent = userElimSeries ? userElimSeries.winner : null;
+ const myColor = TEAM_COLORS[myAbbr] || '#222';
+ const lostIn = userElimRound ? roundNames[userElimRound] : null;
+ const gamesStr = userElimSeries ? `${userElimSeries.series} in ${userElimSeries.games} game${userElimSeries.games === 1 ? '' : 's'}` : '';
+ const elimLines = opponent ? [
+ `That's a wrap. Eliminated in the ${lostIn}, ${gamesStr} by ${TEAM_NAMES[opponent]}.`,
+ `Season over. ${TEAM_NAMES[opponent]} ended your run in the ${lostIn}, ${gamesStr}.`,
+ `Knocked out in the ${lostIn}. ${TEAM_NAMES[opponent]} wins the series ${gamesStr}.`,
+ ] : [
+ `That's a wrap. Your team missed the playoffs this season.`,
+ `Season over — you finished on the outside of the playoff picture.`,
+ `No playoffs this year. There's always next season.`,
+ ];
+ const msg = elimLines[Math.abs(myAbbr.charCodeAt(0) + myAbbr.charCodeAt(1)) % elimLines.length];
+ return (
+ <div style={{
+ position: 'fixed', inset: 0, zIndex: 200,
+ display: 'flex', alignItems: 'center', justifyContent: 'center',
+ pointerEvents: 'none',
+ }}>
+ <div style={{
+ pointerEvents: 'auto',
+ background: '#fff',
+ borderRadius: '16px',
+ padding: '1.4rem 1.6rem',
+ maxWidth: '380px',
+ width: '90vw',
+ boxShadow: `0 8px 40px rgba(0,0,0,0.18), 0 0 0 1.5px ${myColor}40`,
+ borderTop: `4px solid ${myColor}`,
+ animation: 'fadeUp 0.35s ease both',
+ position: 'relative',
+ }}>
+ <button
+ onClick={() => setElimToastDismissed(true)}
+ style={{ position: 'absolute', top: '10px', right: '12px', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.1rem', color: '#bbb', lineHeight: 1 }}
+ >x</button>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '0.75rem' }}>
+ <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '44px', height: '44px', objectFit: 'contain', opacity: 0.6, flexShrink: 0 }} />
+ <div>
+ <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.16em', color: myColor, marginBottom: '2px' }}>Your Season is Over</div>
+ <div style={{ fontSize: '0.88rem', fontWeight: '700', color: '#111', lineHeight: 1.4 }}>{msg}</div>
+ </div>
+ </div>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderTop: '1px solid #f0f0f0', paddingTop: '0.65rem' }}>
+ {opponent && <img src={teamLogo(opponent)} alt={opponent} style={{ width: '26px', height: '26px', objectFit: 'contain' }} />}
+ {opponent && <div style={{ fontSize: '0.72rem', color: '#777' }}>{TEAM_NAMES[opponent]} advances</div>}
+ <button
+ onClick={() => setElimToastDismissed(true)}
+ style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: '700', padding: '4px 12px', borderRadius: '6px', background: '#f5f5f5', border: '1px solid #e0e0e0', cursor: 'pointer', color: '#444' }}
+ >Keep watching</button>
+ </div>
+ </div>
+ </div>
+ );
+ })()}
+
+ {/* Champion modal — front-and-center reveal after Finals */}
+ {champModalOpen && playoffPhase >= 4 && (() => {
+ const _champR = getRoster(champion).filter(Boolean);
+ const _champStar = [..._champR].sort((a, b) => b.Overall - a.Overall)[0];
+ const champS = mvp ? (teamSimStats(_champR, (pl) => pl === _champStar ? 'star' : 'starter', 'finals').get(mvp.Name) || simStats(mvp, 'star', 'finals')) : null;
+ const champUrl = mvp ? getHeadshotUrl(mvp.Name) : null;
+ return (
+ <div style={{
+ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 300,
+ display: 'flex', alignItems: 'center', justifyContent: 'center',
+ pointerEvents: 'none',
+ }}>
+ <div style={{
+ pointerEvents: 'auto',
+ background: '#fff',
+ border: `1px solid ${champColor}33`,
+ borderTop: `3px solid ${champColor}`,
+ boxShadow: `0 6px 20px ${champColor}44`,
+ borderRadius: '16px',
+ padding: '1.5rem',
+ maxWidth: '400px',
+ width: '94vw',
+ position: 'relative',
+ textAlign: 'center',
+ animation: 'fadeUp 0.4s ease both',
+ }}>
+ <button
+ onClick={() => { setChampModalOpen(false); setChampModalDismissed(true); }}
+ style={{ position: 'absolute', top: '10px', right: '12px', background: 'rgba(0,0,0,0.06)', border: 'none', cursor: 'pointer', fontSize: '0.75rem', color: '#555', borderRadius: '50%', width: '26px', height: '26px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
+ >✕</button>
+ <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.22em', color: champColor, marginBottom: '0.5rem' }}>
+ {userWon ? 'You Win The Championship' : '2026-27 NBA Champions'}
+ </div>
+ <img src={teamLogo(champion)} alt={champion} style={{ width: '72px', height: '72px', objectFit: 'contain', marginBottom: '0.3rem' }} />
+ <div style={{ fontSize: '1.6rem', fontWeight: '900', color: '#111', letterSpacing: '-0.02em', lineHeight: 1.05 }}>{TEAM_NAMES[champion]}</div>
+ <div style={{ fontSize: '0.7rem', color: '#888', marginTop: '4px', marginBottom: '1rem' }}>Finals {finals.series} in {finals.games} games</div>
+ {userWon && (
+ <div style={{ fontSize: '0.82rem', fontWeight: '700', fontStyle: 'italic', color: '#444', marginBottom: '1rem' }}>
+ {pick(['You outplayed 29 other GMs. Enjoy it.', 'Banner goes up. Nobody can take that away.', 'Best draft in the league. It showed.'])}
+ </div>
+ )}
+ {(() => {
+   const prev = TEAM_TITLES[champion] || 0;
+   const total = prev + 1;
+   const suffix = total === 1 ? 'st' : total === 2 ? 'nd' : total === 3 ? 'rd' : 'th';
+   return (
+     <div style={{ textAlign: 'center' }}>
+       <div style={{ fontSize: '0.65rem', fontWeight: '900', color: '#888', textTransform: 'uppercase', letterSpacing: '0.18em' }}>{total}{suffix} NBA Title</div>
+       <div style={{ marginTop: '6px', fontSize: '1rem', letterSpacing: '2px' }}>{'💍'.repeat(total)}</div>
+     </div>
+   );
+ })()}
+ <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1.2rem' }}>
+ <button
+ onClick={() => { setChampModalOpen(false); setChampModalDismissed(true); }}
+ style={{ flex: 1, padding: '0.6rem', borderRadius: '8px', background: champColor, border: 'none', color: '#fff', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer' }}
+ >View Bracket</button>
+ </div>
+ </div>
+ </div>
+ );
+ })()}
+
+ </div>
+ );
+ })()}
+ </>
+ )}
+ </div>
+ );
 }
