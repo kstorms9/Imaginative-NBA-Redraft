@@ -2122,20 +2122,36 @@ export default function Home() {
          ))}
        </div>
        {/* Fixed-height action area so swapping message ↔ button never shifts the layout */}
-       <div style={{ height: '52px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+       <div style={{ height: '52px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem' }}>
        {starting ? (
          <div style={{ fontSize: '0.75rem', fontWeight: '700', color: myColor }}>Starting draft…</div>
-       ) : allPicked && isHost ? (
-         <button
-           onClick={beginDraftFromSelection}
-           style={{ padding: '0.75rem 2rem', fontSize: '0.9rem', fontWeight: '900', borderRadius: '10px', border: 'none', cursor: 'pointer', background: myColor, color: '#fff', boxShadow: `0 3px 14px ${myColor}55` }}
-         >
-           Start Draft →
-         </button>
        ) : (
-         <div style={{ fontSize: '0.75rem', fontWeight: '700', color: allPicked ? myColor : '#bbb' }}>
-           {allPicked ? 'Waiting for host to start the draft…' : 'Waiting for others to pick…'}
-         </div>
+         <>
+           {/* Back to the multiplayer team picker — clears our pick locally and in
+               the lobby so screen 1966 (gated on userTeamIndex === null) re-renders.
+               Must NOT call leaveLobby/setGameMode(null), which drops to the mode picker. */}
+           <button
+             onClick={() => {
+               setUserTeamIndex(null);
+               update(ref(db, `lobbies/${lobbyCode}/players/${lobbyPlayerId}`), { teamIndex: -1 });
+             }}
+             style={{ fontSize: '0.8rem', fontWeight: '700', padding: '0.55rem 1.2rem', borderRadius: '8px', border: '1px solid #ddd', background: '#fff', color: '#666', cursor: 'pointer' }}
+           >
+             ← Change Team
+           </button>
+           {allPicked && isHost ? (
+             <button
+               onClick={beginDraftFromSelection}
+               style={{ padding: '0.75rem 2rem', fontSize: '0.9rem', fontWeight: '900', borderRadius: '10px', border: 'none', cursor: 'pointer', background: myColor, color: '#fff', boxShadow: `0 3px 14px ${myColor}55` }}
+             >
+               Start Draft →
+             </button>
+           ) : (
+             <div style={{ fontSize: '0.75rem', fontWeight: '700', color: allPicked ? myColor : '#bbb' }}>
+               {allPicked ? 'Waiting for host to start the draft…' : 'Waiting for others to pick…'}
+             </div>
+           )}
+         </>
        )}
        </div>
      </div>
