@@ -2249,6 +2249,10 @@ export default function Home() {
  ) : !draftReady ? (
  /* ── Start Draft confirmation ── */
  (() => {
+ // Solo-only screen. In multiplayer the lobby overlays own this phase, so
+ // render nothing here — otherwise this stale "You Selected" panel can flash
+ // under/between the overlays during status transitions.
+ if (gameMode === 'multiplayer') return null;
  const abbr = teamAbbreviations[userTeamIndex];
  const color = TEAM_COLORS[abbr] || '#222';
  const draftSlot = (baseDraftOrder || []).indexOf(userTeamIndex) + 1;
