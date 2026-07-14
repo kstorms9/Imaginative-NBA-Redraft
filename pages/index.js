@@ -789,15 +789,15 @@ const aiBestPick = (availablePlayers, roster, tendency) => {
     const atSlot = availablePlayers.filter((p) => canFillSlot(p, slot));
     const best = atSlot[0]?.Overall ?? 0;
     const depth = atSlot.filter((p) => p.Overall >= best - 4).length;
-    slotScarcity[slot] = depth <= 1 ? 6 : depth === 2 ? 4 : depth === 3 ? 2 : 0;
+    slotScarcity[slot] = depth <= 1 ? 4 : depth === 2 ? 2 : depth === 3 ? 1 : 0;
   });
 
   const boostPositions = TENDENCY_BOOSTS[tendency] || [];
   const scored = finalPool.map((p) => {
-    const tendencyBonus = playerPositions(p).some((pos) => boostPositions.includes(pos)) ? 4 : 0;
+    const tendencyBonus = playerPositions(p).some((pos) => boostPositions.includes(pos)) ? 2 : 0;
     const fillable = openSlots.filter((s) => canFillSlot(p, s));
     const scarcityBonus = fillable.length ? Math.max(...fillable.map((s) => slotScarcity[s])) : 0;
-    const noise = (Math.random() - 0.5) * 6;
+    const noise = (Math.random() - 0.5) * 3;
     return { player: p, score: p.Overall + tendencyBonus + scarcityBonus + noise };
   });
 
@@ -1235,6 +1235,7 @@ export default function Home() {
  // AI draft loop (solo only)
  useEffect(() => {
  if (gameMode === 'multiplayer') return;
+ if (draftCountdown !== null) return; // hold until the pre-draft countdown finishes
  if (!draftReady || !draftOrder.length || currentPick >= draftOrder.length) return;
 
  const teamIndex = draftOrder[currentPick];
@@ -1264,7 +1265,7 @@ export default function Home() {
  }, 150);
 
  return () => clearTimeout(timer);
- }, [draftReady, draftTurn, currentPick, players, draftOrder, aiTeams, userTeamIndex, aiTendencies]);
+ }, [draftReady, draftTurn, currentPick, players, draftOrder, aiTeams, userTeamIndex, aiTendencies, draftCountdown]);
 
  // Load season history + username from localStorage after mount (SSR safe)
  useEffect(() => {
@@ -2289,7 +2290,7 @@ export default function Home() {
  ← Change Team
  </button>
  <button
- onClick={() => setDraftReady(true)}
+ onClick={() => { setDraftReady(true); setDraftCountdown(5); }}
  style={{ fontSize: '1rem', fontWeight: '900', padding: '0.75rem 2.4rem', borderRadius: '10px', border: 'none', background: color, color: '#fff', cursor: 'pointer', letterSpacing: '0.04em', boxShadow: `0 4px 18px ${color}55`, transition: 'transform 0.1s, box-shadow 0.1s' }}
  onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.04)'; e.currentTarget.style.boxShadow = `0 6px 24px ${color}77`; }}
  onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.boxShadow = `0 4px 18px ${color}55`; }}
@@ -2547,7 +2548,7 @@ export default function Home() {
  <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#555', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
  Round {round} &nbsp;·&nbsp; Pick {currentPick + 1} of {totalPicks}
  </span>
- {gameMode === 'multiplayer' && draftCountdown !== null && (
+ {draftCountdown !== null && (
  <span style={{
  display: 'inline-flex', alignItems: 'center', gap: '7px',
  fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
