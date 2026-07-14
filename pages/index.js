@@ -1212,9 +1212,13 @@ export default function Home() {
  categoryFilter === 'All'
  ? players
  : players.filter((p) => broadCategory(p) === categoryFilter);
- const bySearch = byCategory.filter(
- (p) => p.Name && p.Name.toLowerCase().includes(searchTerm.toLowerCase())
- );
+ const q = searchTerm.trim().toLowerCase();
+ // Match on word starts, not mid-word substrings, so "dy" finds Dylan/Dyson but not Moody
+ const bySearch = q
+ ? byCategory.filter(
+ (p) => p.Name && p.Name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q))
+ )
+ : byCategory;
  setFilteredPlayers([...bySearch].sort((a, b) => b.Overall - a.Overall));
  }, [categoryFilter, players, searchTerm]);
 
