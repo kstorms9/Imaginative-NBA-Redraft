@@ -2787,7 +2787,7 @@ export default function Home() {
  })();
 
  return (
- <div style={{ padding: '1.5rem 2rem 2.5rem', maxWidth: '860px', margin: '0 auto', animation: 'fadeUp 0.4s ease both' }}>
+ <div style={{ padding: '1.5rem 2rem 2.5rem', maxWidth: '860px', margin: '0 auto' }}>
 
  {/* Header — dark hero */}
  <div style={{
@@ -3228,7 +3228,7 @@ export default function Home() {
  const allNBALabels = ['All-NBA First Team', 'All-NBA Second Team', 'All-NBA Third Team'];
 
  return (
- <div style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1000px', margin: '0 auto', animation: 'fadeUp 0.4s ease both' }}>
+ <div style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1000px', margin: '0 auto' }}>
 
  {/* Header — full-width dark hero, same format as playoffs page */}
  <div style={{
@@ -3482,7 +3482,7 @@ export default function Home() {
  // eR2[0] = top semi (1/8 winner v 4/5 winner), eR2[1] = bot semi
 
  return (
- <div style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1060px', margin: '0 auto', animation: 'fadeUp 0.4s ease both', background: '#f7f7f9', minHeight: '100vh', borderRadius: '0' }}>
+ <div style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1060px', margin: '0 auto', background: '#f7f7f9', minHeight: '100vh', borderRadius: '0' }}>
 
  {/* Header — dark playoff hero */}
  <div className="playoff-header" style={{
