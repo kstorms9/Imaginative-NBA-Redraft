@@ -679,8 +679,20 @@ const simulateSeries = (homeAbbr, awayAbbr, homeRating, awayRating, momentumMap 
 
 const playerPositions = (player) => player.Position?.split('/') || [];
 
-// Can this player fill this specific slot?
+// Can this player fill this specific fine-grained slot? (AI lineup building)
 const canFillSlot = (player, slot) => playerPositions(player).includes(slot);
+
+// Which fine-grained positions each DISPLAYED slot label accepts. Used for the
+// human draft UI so eligibility matches what the label promises: a "G" slot takes
+// any guard, "F" any forward, "G/F" any guard or forward, "C" a center.
+const SLOT_LABEL_POSITIONS = {
+  'G': ['PG', 'SG'],
+  'G/F': ['PG', 'SG', 'SF', 'PF'],
+  'F': ['SF', 'PF'],
+  'C': ['C'],
+};
+const canFillLabel = (player, label) =>
+  playerPositions(player).some((pos) => (SLOT_LABEL_POSITIONS[label] || []).includes(pos));
 
 // Build a PG/SG/SF/PF/C display roster for a team.
 // Uses a two-pass approach:
@@ -905,6 +917,8 @@ export default function Home() {
  const [draftTurn, setDraftTurn] = useState(1);
  const [pickingPhase, setPickingPhase] = useState(false); // true = pick screen, false = draft board
  const [showSimConfirm, setShowSimConfirm] = useState(false);
+ // Out-of-position placement confirm: { label, playerName, onConfirm } or null
+ const [posConfirm, setPosConfirm] = useState(null);
  const [sharePreviewUrl, setSharePreviewUrl] = useState(null);
  const [shareGenerating, setShareGenerating] = useState(false);
  const [gameMode, setGameMode] = useState(null); // null | 'solo' | 'multiplayer'
@@ -1675,27 +1689,36 @@ export default function Home() {
  // Place pending player from pool — only into empty slots
  if (pendingPlayer) {
  if (myLineup[slotIndex]) return; // slot occupied, can't replace a drafted player
- // Multiplayer: only write to Firebase — rebuild effect handles local state
- if (gameMode === 'multiplayer' && lobbyCode) {
-   const fbPick = lobbyData?.currentPick ?? 0;
+ const player = pendingPlayer;
+ const doPlace = () => {
+   // Multiplayer: only write to Firebase — rebuild effect handles local state
+   if (gameMode === 'multiplayer' && lobbyCode) {
+     const fbPick = lobbyData?.currentPick ?? 0;
+     setPendingPlayer(null);
+     setDraftTurn(1);
+     setPickingPhase(false);
+     update(ref(db, `lobbies/${lobbyCode}`), {
+       currentPick: fbPick + 1,
+       [`picks/${fbPick}`]: { teamIndex: userTeamIndex, playerName: player.Name, slotIndex }
+     });
+     return;
+   }
+   // Solo: update local state
+   const newLineup = [...myLineup];
+   newLineup[slotIndex] = player;
+   setMyLineup(newLineup);
+   setPlayers((prev) => prev.filter((p) => p.Name !== player.Name));
    setPendingPlayer(null);
+   setCurrentPick((pc) => pc + 1);
    setDraftTurn(1);
    setPickingPhase(false);
-   update(ref(db, `lobbies/${lobbyCode}`), {
-     currentPick: fbPick + 1,
-     [`picks/${fbPick}`]: { teamIndex: userTeamIndex, playerName: pendingPlayer.Name, slotIndex }
-   });
+ };
+ // Off-position placements are allowed — just confirm first
+ if (!canFillLabel(player, LINEUP_LABELS[slotIndex])) {
+   setPosConfirm({ label: LINEUP_LABELS[slotIndex], playerName: player.Name, onConfirm: doPlace });
    return;
  }
- // Solo: update local state
- const newLineup = [...myLineup];
- newLineup[slotIndex] = pendingPlayer;
- setMyLineup(newLineup);
- setPlayers((prev) => prev.filter((p) => p.Name !== pendingPlayer.Name));
- setPendingPlayer(null);
- setCurrentPick((pc) => pc + 1);
- setDraftTurn(1);
- setPickingPhase(false);
+ doPlace();
  return;
  }
 
@@ -1707,21 +1730,42 @@ export default function Home() {
 
  // Drop moving player into empty slot
  if (movingSlot !== null) {
- const newLineup = [...myLineup];
- newLineup[slotIndex] = newLineup[movingSlot];
- newLineup[movingSlot] = null;
- setMyLineup(newLineup);
- setMovingSlot(null);
+ const from = movingSlot;
+ const doMove = () => {
+   const newLineup = [...myLineup];
+   newLineup[slotIndex] = newLineup[from];
+   newLineup[from] = null;
+   setMyLineup(newLineup);
+   setMovingSlot(null);
+ };
+ if (!canFillLabel(myLineup[from], LINEUP_LABELS[slotIndex])) {
+   setPosConfirm({ label: LINEUP_LABELS[slotIndex], playerName: myLineup[from].Name, onConfirm: doMove });
+   return;
+ }
+ doMove();
  }
  };
 
  // Swap two filled slots
  const handleSlotSwap = (slotIndex) => {
  if (movingSlot === null || movingSlot === slotIndex) return;
- const newLineup = [...myLineup];
- [newLineup[movingSlot], newLineup[slotIndex]] = [newLineup[slotIndex], newLineup[movingSlot]];
- setMyLineup(newLineup);
- setMovingSlot(null);
+ const from = movingSlot;
+ const doSwap = () => {
+   const newLineup = [...myLineup];
+   [newLineup[from], newLineup[slotIndex]] = [newLineup[slotIndex], newLineup[from]];
+   setMyLineup(newLineup);
+   setMovingSlot(null);
+ };
+ // If either player would land out of position, confirm first (still allowed)
+ const movedOff = !canFillLabel(myLineup[from], LINEUP_LABELS[slotIndex]);
+ const otherOff = !canFillLabel(myLineup[slotIndex], LINEUP_LABELS[from]);
+ if (movedOff || otherOff) {
+   const offPlayer = movedOff ? myLineup[from] : myLineup[slotIndex];
+   const offLabel = movedOff ? LINEUP_LABELS[slotIndex] : LINEUP_LABELS[from];
+   setPosConfirm({ label: offLabel, playerName: offPlayer.Name, onConfirm: doSwap });
+   return;
+ }
+ doSwap();
  };
 
  const categoryFilters = ['All', 'Guard', 'Forward', 'Center'];
@@ -1795,6 +1839,37 @@ export default function Home() {
          background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
          color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
        }}>Yes, Sim It</button>
+     </div>
+   </div>
+ </div>
+ )}
+
+ {/* Out-of-position placement confirmation — off-position is allowed, just double-check */}
+ {posConfirm && (
+ <div style={{
+   position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000,
+   background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+ }} onClick={() => setPosConfirm(null)}>
+   <div onClick={e => e.stopPropagation()} style={{
+     background: '#fff', borderRadius: '14px', padding: '1.8rem 2rem',
+     maxWidth: '340px', width: '90%', boxShadow: '0 12px 40px rgba(0,0,0,0.22)',
+     display: 'flex', flexDirection: 'column', gap: '1rem',
+   }}>
+     <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#111' }}>Out of position?</div>
+     <div style={{ fontSize: '0.82rem', color: '#555', lineHeight: 1.6 }}>
+       <strong>{posConfirm.playerName}</strong> doesn't normally play the <strong>{posConfirm.label}</strong> slot. Put them there anyway?
+     </div>
+     <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
+       <button onClick={() => setPosConfirm(null)} style={{
+         fontSize: '0.78rem', fontWeight: '700', padding: '7px 18px', borderRadius: '8px',
+         border: '1px solid #ddd', background: '#f5f5f5', cursor: 'pointer', color: '#555',
+       }}>Cancel</button>
+       <button onClick={() => { const fn = posConfirm.onConfirm; setPosConfirm(null); fn && fn(); }} style={{
+         fontSize: '0.78rem', fontWeight: '800', padding: '7px 18px', borderRadius: '8px',
+         border: 'none', cursor: 'pointer',
+         background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
+         color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+       }}>Draft here anyway</button>
      </div>
    </div>
  </div>
@@ -2257,7 +2332,12 @@ export default function Home() {
  {LINEUP_LABELS.map((label, i) => {
  const player = myLineup[i];
  const isMoving = movingSlot === i;
- const isTarget = !!(pendingPlayer || (movingSlot !== null && !player));
+ // Every empty slot is a drop target (off-position is allowed with a confirm).
+ // Natural fits show blue; off-position slots show an amber "you can, but…" hint.
+ const activePlayer = pendingPlayer || (movingSlot !== null ? myLineup[movingSlot] : null);
+ const isTarget = !player && !isMoving && !!activePlayer;
+ const fitsSlot = isTarget && canFillLabel(activePlayer, LINEUP_LABELS[i]);
+ const isOffTarget = isTarget && !fitsSlot;
  return (
  <div
  key={i}
@@ -2269,10 +2349,10 @@ export default function Home() {
  }
  }}
  style={{
- border: isMoving ? '2px solid #f90' : isTarget ? '2px dashed #007bff' : '1px solid #ccc',
+ border: isMoving ? '2px solid #f90' : fitsSlot ? '2px dashed #007bff' : isOffTarget ? '2px dashed #e0a020' : '1px solid #ccc',
  borderRadius: '8px', padding: '0.6rem 1rem', marginBottom: '0.5rem',
  cursor: 'pointer',
- backgroundColor: isMoving ? '#fff8e0' : isTarget ? '#f0f7ff' : '#fafafa',
+ backgroundColor: isMoving ? '#fff8e0' : fitsSlot ? '#f0f7ff' : isOffTarget ? '#fff8ec' : '#fafafa',
  display: 'flex', alignItems: 'center', gap: '0.75rem',
  }}
  >
