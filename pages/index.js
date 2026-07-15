@@ -1902,6 +1902,13 @@ export default function Home() {
  }
  * { box-sizing: border-box; }
 
+ /* Hover lift via CSS so a re-render mid-hover can never snap it back
+    (dynamic colors come in through the --hc / --hsh custom properties) */
+ .mode-card:hover { border-color: #aaa !important; box-shadow: 0 4px 20px rgba(0,0,0,0.12) !important; }
+ .team-tile-mp:hover { border-color: var(--hc) !important; box-shadow: 0 4px 16px var(--hsh) !important; }
+ .team-tile-solo:hover { transform: scale(1.05); box-shadow: 0 6px 20px var(--hsh) !important; }
+ .start-btn:hover { transform: scale(1.04); box-shadow: 0 6px 24px var(--hsh) !important; }
+
  /* ── Mobile ── */
  @media (max-width: 700px) {
  /* Global */
@@ -1953,17 +1960,13 @@ export default function Home() {
    <div style={{ fontSize: '1.8rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1.1, textShadow: '0 1px 6px rgba(0,0,0,0.2)' }}>How do you want to play?</div>
    <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: '500px' }}>
      {/* Solo */}
-     <div onClick={() => setGameMode('solo')} style={{ flex: 1, minWidth: '200px', cursor: 'pointer', background: '#fff', border: '2px solid #e8e8e8', borderRadius: '16px', padding: '1.8rem 1.5rem', textAlign: 'left', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', transition: 'border-color 0.15s, box-shadow 0.15s' }}
-       onMouseEnter={e => { e.currentTarget.style.borderColor = '#aaa'; e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.12)'; }}
-       onMouseLeave={e => { e.currentTarget.style.borderColor = '#e8e8e8'; e.currentTarget.style.boxShadow = '0 2px 12px rgba(0,0,0,0.06)'; }}>
+     <div className="mode-card" onClick={() => setGameMode('solo')} style={{ flex: 1, minWidth: '200px', cursor: 'pointer', background: '#fff', border: '2px solid #e8e8e8', borderRadius: '16px', padding: '1.8rem 1.5rem', textAlign: 'left', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', transition: 'border-color 0.15s, box-shadow 0.15s' }}>
        <div style={{ fontSize: '1rem', fontWeight: '900', color: '#111', marginBottom: '0.3rem', fontFamily: "'Arial Black', Impact, sans-serif" }}>Solo</div>
        <div style={{ fontSize: '0.68rem', color: '#888', fontWeight: '600', lineHeight: 1.5 }}>Draft your team against 29 AI GMs. Sim the full season and chase a ring.</div>
        <div style={{ marginTop: '1rem', display: 'inline-block', fontSize: '0.65rem', fontWeight: '800', color: '#555', background: '#f5f5f5', padding: '3px 10px', borderRadius: '20px' }}>1 player</div>
      </div>
      {/* Multiplayer */}
-     <div onClick={() => { setGameMode('multiplayer'); setLobbyScreen('home'); setLobbyJoinInput(''); setLobbyError(''); }} style={{ flex: 1, minWidth: '200px', cursor: 'pointer', background: '#fff', border: '2px solid #e8e8e8', borderRadius: '16px', padding: '1.8rem 1.5rem', textAlign: 'left', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', transition: 'border-color 0.15s, box-shadow 0.15s', position: 'relative' }}
-       onMouseEnter={e => { e.currentTarget.style.borderColor = '#aaa'; e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.12)'; }}
-       onMouseLeave={e => { e.currentTarget.style.borderColor = '#e8e8e8'; e.currentTarget.style.boxShadow = '0 2px 12px rgba(0,0,0,0.06)'; }}>
+     <div className="mode-card" onClick={() => { setGameMode('multiplayer'); setLobbyScreen('home'); setLobbyJoinInput(''); setLobbyError(''); }} style={{ flex: 1, minWidth: '200px', cursor: 'pointer', background: '#fff', border: '2px solid #e8e8e8', borderRadius: '16px', padding: '1.8rem 1.5rem', textAlign: 'left', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', transition: 'border-color 0.15s, box-shadow 0.15s', position: 'relative' }}>
        <div style={{ fontSize: '1rem', fontWeight: '900', color: '#111', marginBottom: '0.3rem', fontFamily: "'Arial Black', Impact, sans-serif" }}>Multiplayer</div>
        <div style={{ fontSize: '0.68rem', color: '#888', fontWeight: '600', lineHeight: 1.5 }}>Create a room, share a code, draft live against your friends. 30-sec clock included.</div>
        <div style={{ marginTop: '1rem', display: 'inline-block', fontSize: '0.65rem', fontWeight: '800', color: '#555', background: '#f5f5f5', padding: '3px 10px', borderRadius: '20px' }}>2–4 players</div>
@@ -2080,6 +2083,7 @@ export default function Home() {
                const takenByName = taken ? Object.values(lobbyData.players || {}).find(p => p.teamIndex === index)?.name : null;
                return (
                  <div key={index}
+                   className={(!taken && !mine) ? 'team-tile-mp' : undefined}
                    onClick={() => {
                      if (taken || mine) return;
                      update(ref(db, `lobbies/${lobbyCode}/players/${lobbyPlayerId}`), { teamIndex: index });
@@ -2087,9 +2091,7 @@ export default function Home() {
                      setAiTendencies(generateTendencies());
                      setHistorySaved(false);
                    }}
-                   style={{ background: mine ? `${color}22` : taken ? '#f5f5f5' : '#fff', border: mine ? `2px solid ${color}` : taken ? '2px solid #eee' : '2px solid #e8e8e8', borderRadius: '12px', padding: '1rem 0.5rem 0.75rem', textAlign: 'center', cursor: taken ? 'not-allowed' : 'pointer', opacity: taken ? 0.45 : 1, position: 'relative', transition: 'all 0.15s' }}
-                   onMouseEnter={e => { if (!taken && !mine) { e.currentTarget.style.borderColor = color; e.currentTarget.style.boxShadow = `0 4px 16px ${color}33`; }}}
-                   onMouseLeave={e => { if (!taken && !mine) { e.currentTarget.style.borderColor = '#e8e8e8'; e.currentTarget.style.boxShadow = 'none'; }}}>
+                   style={{ background: mine ? `${color}22` : taken ? '#f5f5f5' : '#fff', border: mine ? `2px solid ${color}` : taken ? '2px solid #eee' : '2px solid #e8e8e8', borderRadius: '12px', padding: '1rem 0.5rem 0.75rem', textAlign: 'center', cursor: taken ? 'not-allowed' : 'pointer', opacity: taken ? 0.45 : 1, position: 'relative', transition: 'all 0.15s', '--hc': color, '--hsh': `${color}33` }}>
                    {taken && <div style={{ position: 'absolute', top: '6px', right: '6px', fontSize: '0.48rem', fontWeight: '800', color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{takenByName}</div>}
                    {mine && <div style={{ position: 'absolute', top: '6px', right: '6px', fontSize: '0.48rem', fontWeight: '800', color, textTransform: 'uppercase', letterSpacing: '0.06em' }}>YOU</div>}
                    <img src={teamLogo(abbr)} alt={abbr} style={{ width: '52px', height: '52px', objectFit: 'contain', marginBottom: '0.4rem', filter: taken ? 'grayscale(1)' : 'none' }} />
@@ -2190,6 +2192,7 @@ export default function Home() {
  return (
  <div
  key={index}
+ className="team-tile-solo"
  onClick={() => handleTeamSelection(index)}
  style={{
  background: `linear-gradient(160deg, ${color}18 0%, #fff 60%)`,
@@ -2200,14 +2203,7 @@ export default function Home() {
  cursor: 'pointer',
  transition: 'transform 0.15s, box-shadow 0.15s',
  boxShadow: `0 2px 8px ${color}18`,
- }}
- onMouseEnter={(e) => {
- e.currentTarget.style.transform = 'scale(1.05)';
- e.currentTarget.style.boxShadow = `0 6px 20px ${color}44`;
- }}
- onMouseLeave={(e) => {
- e.currentTarget.style.transform = 'scale(1)';
- e.currentTarget.style.boxShadow = `0 2px 8px ${color}18`;
+ '--hsh': `${color}44`,
  }}
  >
  <img
@@ -2301,10 +2297,9 @@ export default function Home() {
  ← Change Team
  </button>
  <button
+ className="start-btn"
  onClick={() => { setDraftReady(true); setDraftCountdown(5); }}
- style={{ fontSize: '1rem', fontWeight: '900', padding: '0.75rem 2.4rem', borderRadius: '10px', border: 'none', background: color, color: '#fff', cursor: 'pointer', letterSpacing: '0.04em', boxShadow: `0 4px 18px ${color}55`, transition: 'transform 0.1s, box-shadow 0.1s' }}
- onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.04)'; e.currentTarget.style.boxShadow = `0 6px 24px ${color}77`; }}
- onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.boxShadow = `0 4px 18px ${color}55`; }}
+ style={{ fontSize: '1rem', fontWeight: '900', padding: '0.75rem 2.4rem', borderRadius: '10px', border: 'none', background: color, color: '#fff', cursor: 'pointer', letterSpacing: '0.04em', boxShadow: `0 4px 18px ${color}55`, transition: 'transform 0.1s, box-shadow 0.1s', '--hsh': `${color}77` }}
  >
  Start Draft →
  </button>
