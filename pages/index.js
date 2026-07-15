@@ -998,16 +998,8 @@ export default function Home() {
    const code = genLobbyCode();
    const playerId = push(ref(db, 'tmp')).key;
    const order = generateSnakeDraftOrder();
-   setLobbyCode(code);
-   setLobbyPlayerId(playerId);
-   setLobbyScreen('waiting');
-   if (name && !username) setUsername(name);
    const salt = Math.floor(Math.random() * 1_000_000);
-   // When host disconnects, mark lobby as disbanded so guests reset
-   onDisconnect(ref(db, `lobbies/${code}/status`)).set('disbanded');
-   // Mark self offline on disconnect so the host can auto-draft for a dropped player
-   onDisconnect(ref(db, `lobbies/${code}/players/${playerId}/online`)).set(false);
-   await set(ref(db, `lobbies/${code}`), {
+   const lobby = {
      host: playerId,
      status: 'waiting',
      draftOrder: order.baseOrder,
@@ -1016,7 +1008,19 @@ export default function Home() {
      picks: {},
      simSalt: salt,
      players: { [playerId]: { name, teamIndex: -1, ready: false, online: true } },
-   });
+   };
+   // Seed local lobby data first so the waiting room renders the roster
+   // immediately instead of flashing "Connecting…" until set() resolves.
+   setLobbyData(lobby);
+   setLobbyCode(code);
+   setLobbyPlayerId(playerId);
+   setLobbyScreen('waiting');
+   if (name && !username) setUsername(name);
+   // When host disconnects, mark lobby as disbanded so guests reset
+   onDisconnect(ref(db, `lobbies/${code}/status`)).set('disbanded');
+   // Mark self offline on disconnect so the host can auto-draft for a dropped player
+   onDisconnect(ref(db, `lobbies/${code}/players/${playerId}/online`)).set(false);
+   await set(ref(db, `lobbies/${code}`), lobby);
  };
 
  const joinLobby = async () => {
@@ -1032,6 +1036,9 @@ export default function Home() {
    // Mark self offline on disconnect so the host can auto-draft for a dropped player
    onDisconnect(ref(db, `lobbies/${code}/players/${playerId}/online`)).set(false);
    await update(ref(db, `lobbies/${code}/players`), { [playerId]: { name, teamIndex: -1, ready: false, online: true } });
+   // Seed local lobby data so the waiting room shows the roster immediately —
+   // otherwise it flashes "Connecting…" for a frame until the listener's first snapshot.
+   setLobbyData({ ...data, players: { ...(data.players || {}), [playerId]: { name, teamIndex: -1, ready: false, online: true } } });
    setLobbyCode(code);
    setLobbyPlayerId(playerId);
    setLobbyScreen('waiting');
