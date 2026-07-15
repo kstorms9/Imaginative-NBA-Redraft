@@ -2559,7 +2559,7 @@ export default function Home() {
  color: '#fff', background: '#111', padding: '3px 6px 3px 10px', borderRadius: '20px',
  }}>
  Draft starts in
- <span key={draftCountdown} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '18px', height: '18px', borderRadius: '50%', background: 'rgba(255,255,255,0.18)', fontVariantNumeric: 'tabular-nums', animation: 'fadeUp 0.25s ease both' }}>{draftCountdown}</span>
+ <span key={draftCountdown} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '18px', height: '18px', borderRadius: '50%', background: 'rgba(255,255,255,0.18)', fontVariantNumeric: 'tabular-nums' }}>{draftCountdown}</span>
  </span>
  )}
  {onClock && draftCountdown === null && (
@@ -2702,7 +2702,7 @@ export default function Home() {
  boxShadow: '0 -4px 24px rgba(0,0,0,0.12)',
  padding: '0.9rem 2rem',
  display: 'flex', alignItems: 'center', gap: '1.25rem',
- animation: 'slideUp 0.4s cubic-bezier(0.16,1,0.3,1) both',
+ animation: 'none',
  zIndex: 100,
  }}>
  <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '40px', height: '40px', objectFit: 'contain', flexShrink: 0 }} />
@@ -3597,7 +3597,7 @@ export default function Home() {
  border: `1px solid ${myTeamColor}33`,
  background: '#fff',
  boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
- animation: 'fadeUp 0.3s ease both',
+ animation: 'none',
  }}>
  {/* Header */}
  <div style={{
@@ -3782,10 +3782,10 @@ export default function Home() {
    const prevTitles = TEAM_TITLES[champion] || 0;
    const total = prevTitles + 1;
    const suffix = total === 1 ? 'st' : total === 2 ? 'nd' : total === 3 ? 'rd' : 'th';
-   const cardStyle = { width: '300px', height: '110px', borderRadius: '12px', overflow: 'hidden', background: '#fff', border: `1px solid ${champColor}33`, borderTop: `3px solid ${champColor}`, boxShadow: `0 6px 20px ${champColor}44`, display: 'flex', position: 'relative', animation: 'fadeUp 0.4s ease both' };
+   const cardStyle = { width: '300px', height: '110px', borderRadius: '12px', overflow: 'hidden', background: '#fff', border: `1px solid ${champColor}33`, borderTop: `3px solid ${champColor}`, boxShadow: `0 6px 20px ${champColor}44`, display: 'flex', position: 'relative', animation: 'none' };
    return (
      <div style={{ display: 'flex', justifyContent: 'center', marginTop: '-8rem' }}>
-       <div style={{ width: '240px', borderRadius: '12px', overflow: 'hidden', background: '#fff', border: `1px solid ${champColor}33`, borderTop: `3px solid ${champColor}`, boxShadow: `0 6px 20px ${champColor}44`, display: 'flex', flexDirection: 'column', animation: 'fadeUp 0.4s ease both' }}>
+       <div style={{ width: '240px', borderRadius: '12px', overflow: 'hidden', background: '#fff', border: `1px solid ${champColor}33`, borderTop: `3px solid ${champColor}`, boxShadow: `0 6px 20px ${champColor}44`, display: 'flex', flexDirection: 'column', animation: 'none' }}>
          {/* Top: team */}
          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '0.75rem 1rem' }}>
            <img src={teamLogo(champion)} style={{ width: '40px', height: '40px', objectFit: 'contain' }} />
@@ -3850,7 +3850,7 @@ export default function Home() {
  width: '90vw',
  boxShadow: `0 8px 40px rgba(0,0,0,0.18), 0 0 0 1.5px ${myColor}40`,
  borderTop: `4px solid ${myColor}`,
- animation: 'fadeUp 0.35s ease both',
+ animation: 'none',
  position: 'relative',
  }}>
  <button
@@ -3901,7 +3901,7 @@ export default function Home() {
  width: '94vw',
  position: 'relative',
  textAlign: 'center',
- animation: 'fadeUp 0.4s ease both',
+ animation: 'none',
  }}>
  <button
  onClick={() => { setChampModalOpen(false); setChampModalDismissed(true); }}
