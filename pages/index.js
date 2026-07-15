@@ -2700,7 +2700,9 @@ export default function Home() {
  </div>}
 
  {/* ── Draft Complete banner (slides up over the board) ── */}
- {draftFinished && !showSummary && !showStandings && (() => {
+ {/* Wait for projections so the win-loss record is ready — otherwise the banner
+    flashes an empty "— – —" for a frame before the season sim fills it in. */}
+ {draftFinished && projections.length > 0 && !showSummary && !showStandings && (() => {
  return (
  <div style={{
  position: 'fixed', bottom: 0, left: 0, right: 0,
