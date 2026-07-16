@@ -3777,8 +3777,10 @@ export default function Home() {
  </div>
 
  {/* FMVP card — inside the bracket's centered scroll context so it tracks the
-     bracket on resize instead of drifting against a page-centered baseline */}
- {champModalDismissed && mvp && (() => {
+     bracket on resize instead of drifting against a page-centered baseline.
+     Gated on the finals being done (not the old champ-modal-dismissed flag,
+     which was set on a 400ms timer and added a delay). */}
+ {playoffPhase >= 4 && mvp && (() => {
    const mvpUrl = getHeadshotUrl(mvp.Name);
    // Usage-scaled over the champion's roster (finals context)
    const champR = getRoster(champion).filter(Boolean);
