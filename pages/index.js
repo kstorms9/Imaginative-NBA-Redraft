@@ -3073,12 +3073,13 @@ export default function Home() {
 
  return (
  <div style={{ marginBottom: '0', overflow: 'hidden', animationDelay: `${finish * 14}ms`, border: isExpanded ? `1px solid ${color}44` : '1px solid transparent', borderRadius: '5px', transition: 'border-color 0.15s' }}>
-   {/* Main row — fixed 24px height (box-sizing:border-box so padding never grows it) */}
+   {/* Main row — fixed height (box-sizing:border-box so padding never grows it);
+      sized so 15 rows match the MVP card height beside it */}
    <div
      onClick={() => setExpandedTeam(isExpanded ? null : abbr)}
      style={{
-       boxSizing: 'border-box', height: '24px',
-       display: 'grid', gridTemplateColumns: '22px 18px 20px 1fr 44px 12px',
+       boxSizing: 'border-box', height: '18px',
+       display: 'grid', gridTemplateColumns: '20px 16px 18px 1fr 44px 12px',
        alignItems: 'center', gap: '5px', padding: '0 6px', lineHeight: 1,
        background: isExpanded ? `${color}14` : isMe ? `${color}18` : isOpp ? `${color}0d` : finish % 2 === 0 ? '#f9f9f9' : '#fff',
        borderLeft: `3px solid ${color}`,
@@ -3087,8 +3088,8 @@ export default function Home() {
      }}>
      <span style={{ fontSize: '0.62rem', color: '#bbb', fontWeight: '700', textAlign: 'right' }}>{finish}</span>
      <span style={{ fontSize: '0.72rem', textAlign: 'center', lineHeight: 1 }}>{icon || ''}</span>
-     <img src={teamLogo(abbr)} alt={abbr} style={{ width: '16px', height: '16px', objectFit: 'contain' }} />
-     <span style={{ fontSize: '0.75rem', fontWeight: isMe || isOpp ? '800' : '500', color: '#111', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: '5px' }}>
+     <img src={teamLogo(abbr)} alt={abbr} style={{ width: '14px', height: '14px', objectFit: 'contain' }} />
+     <span style={{ fontSize: '0.72rem', fontWeight: isMe || isOpp ? '800' : '500', color: '#111', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: '5px' }}>
        {TEAM_NAMES[abbr]}
        {isMe && <span style={{ fontSize: '0.42rem', fontWeight: '900', color, background: `${color}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em', textTransform: 'uppercase', flexShrink: 0 }}>You</span>}
        {isOpp && <span style={{ fontSize: '0.42rem', fontWeight: '900', color, background: `${color}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em', flexShrink: 0 }}>{oppName}</span>}
