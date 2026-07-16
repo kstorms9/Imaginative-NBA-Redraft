@@ -327,7 +327,7 @@ const PLAYER_FLAVOR = {
 // with the same archetype rarely read the same. Never restates the box score.
 const ARCHETYPE_FLAVOR = [
  [['scoring machine','bucket getter','microwave','heat check','buckets','slippery scorer','respected bucket'], [
-   'could fill it up in a hurry', 'was instant offense off the bench', 'got hot and buried teams',
+   'could fill it up in a hurry', 'could score at all three levels', 'got hot and buried teams',
    'was a walking bucket', 'scored in bunches', 'got a bucket whenever they needed one',
    'caught fire in a heartbeat', 'made scoring look effortless', 'was a nightmare to keep off the scoreboard',
    'could go on a personal run at any moment', 'poured it in from all over',
