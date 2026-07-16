@@ -989,6 +989,7 @@ export default function Home() {
  const prevLobbyStatusRef = useRef(null); // detect lobby status transitions in the listener
  const aiTickRef = useRef(null);     // latest "write next AI pick" action, driven by a worker metronome
  const lastAiPickRef = useRef(-1);   // highest pick index the host has written (dedupe vs Firebase lag)
+ const writtenNamesRef = useRef(new Set()); // player names the host wrote but Firebase may not reflect yet (dedupe by player)
 
  // ── Lobby helpers ─────────────────────────────────────────────────────────────
  const genLobbyCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -1544,6 +1545,7 @@ export default function Home() {
    setTimerEnabled(true);       // 30s pick clock in multiplayer
    setDraftCountdown(5);        // 5s countdown before the draft begins
    lastAiPickRef.current = -1;  // reset host AI-pick dedupe for the new draft
+   writtenNamesRef.current = new Set();
    setDraftReady(true);
  }, [lobbyData?.status, gameMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1563,6 +1565,9 @@ export default function Home() {
    for (let i = 0; i < fbPick; i++) {
      const pick = picks[i];
      if (!pick) continue;
+     // Defensive: never place the same player on two teams. If a race ever wrote
+     // a duplicate pick, drop the later one instead of showing the player twice.
+     if (pickedNames.has(pick.playerName)) continue;
      const player = all.find(p => p.Name === pick.playerName);
      if (!player) continue;
      pickedNames.add(pick.playerName);
@@ -1625,7 +1630,13 @@ export default function Home() {
    if (!tendencies || tendencies.length < 30) return;
    const picks = lobbyData.picks || {};
    const pickedNames = new Set(Object.values(picks).map(p => p.playerName));
-   const available = all.filter(p => !pickedNames.has(p.Name));
+   // Drop any locally-tracked names Firebase has now confirmed, so the set only
+   // holds writes still in flight.
+   for (const n of writtenNamesRef.current) if (pickedNames.has(n)) writtenNamesRef.current.delete(n);
+   // Exclude both confirmed picks AND names we just wrote but haven't seen echoed
+   // back yet — otherwise a tick firing before Firebase syncs can pick the same
+   // player for two teams.
+   const available = all.filter(p => !pickedNames.has(p.Name) && !writtenNamesRef.current.has(p.Name));
    const roster = Object.values(picks)
      .filter(p => p.teamIndex === teamIdx)
      .map(p => all.find(pl => pl.Name === p.playerName))
@@ -1633,6 +1644,7 @@ export default function Home() {
    const best = aiBestPick(available, roster, tendencies[teamIdx]);
    if (!best) return;
    lastAiPickRef.current = fbPick;
+   writtenNamesRef.current.add(best.Name);
    update(ref(db, `lobbies/${lobbyCode}`), {
      currentPick: fbPick + 1,
      [`picks/${fbPick}`]: { teamIndex: teamIdx, playerName: best.Name, slotIndex: roster.length },
