@@ -3431,11 +3431,7 @@ export default function Home() {
  const advancePhase = () => {
  setPlayoffAnimating(true);
  setTimeout(() => {
-   setPlayoffPhase(p => {
-     const next = p + 1;
-     if (next >= 4) setTimeout(() => { setChampModalOpen(false); setChampModalDismissed(true); }, 400);
-     return next;
-   });
+   setPlayoffPhase(p => p + 1);
    setPlayoffAnimating(false);
  }, 600);
  };
@@ -3537,7 +3533,6 @@ export default function Home() {
          setPlayoffPhase(next);
          if (next >= 4) {
            setPlayoffAnimating(false);
-           setTimeout(() => { setChampModalOpen(false); setChampModalDismissed(true); }, 400);
          } else {
            setTimeout(() => runFrom(next), 900);
          }
@@ -3818,7 +3813,7 @@ export default function Home() {
          <div style={{ height: '1px', background: `${champColor}22` }} />
          {/* Bottom: FMVP with headshot */}
          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '0.75rem 1rem' }}>
-           <img src={mvpUrl} style={{ width: '48px', height: '48px', objectFit: 'cover', objectPosition: 'top center', borderRadius: '50%', border: `2px solid ${champColor}44` }} />
+           <img src={mvpUrl} onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = teamLogo(champion); e.currentTarget.style.objectFit = 'contain'; e.currentTarget.style.padding = '7px'; e.currentTarget.style.background = '#f5f5f5'; }} style={{ width: '48px', height: '48px', objectFit: 'cover', objectPosition: 'top center', borderRadius: '50%', border: `2px solid ${champColor}44` }} />
            <div>
              <div style={{ fontSize: '0.42rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.14em', color: champColor, marginBottom: '2px' }}>Finals MVP</div>
              <div style={{ fontSize: '0.88rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{mvp.Name}</div>
