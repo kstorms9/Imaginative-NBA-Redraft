@@ -42,20 +42,9 @@ const TEAM_TITLES = {
   POR: 1, SAC: 1, TOR: 1, WAS: 1,
 };
 
-// ESPN CDN logo URLs
-const TEAM_LOGO_ABBR = {
- ATL: 'atl', BOS: 'bos', BKN: 'bkn', CHA: 'cha', CHI: 'chi', CLE: 'cle',
- DAL: 'dal', DEN: 'den', DET: 'det', GSW: 'gs', HOU: 'hou', IND: 'ind',
- LAC: 'lac', LAL: 'lal', MEM: 'mem', MIA: 'mia', MIL: 'mil', MIN: 'min',
- NOP: 'no', NYK: 'ny', OKC: 'okc', ORL: 'orl', PHI: 'phi', PHX: 'phx',
- POR: 'por', SAC: 'sac', SAS: 'sa', TOR: 'tor', UTA: 'utah', WAS: 'wsh',
-};
-
-const LOGO_OVERRIDES = {
-  HOU: 'https://cdn.nba.com/logos/nba/1610612745/primary/L/logo.svg',
-};
-const teamLogo = (abbr) =>
-  LOGO_OVERRIDES[abbr] || `https://a.espncdn.com/i/teamlogos/nba/500/${TEAM_LOGO_ABBR[abbr]}.png`;
+// Self-hosted in /public/logos so nothing breaks if the NBA/ESPN CDNs change
+// paths or block hotlinking.
+const teamLogo = (abbr) => `/logos/${abbr}.png`;
 
 const TENDENCY_BOOSTS = {
  'guard-heavy': ['PG', 'SG'],
@@ -1003,6 +992,7 @@ export default function Home() {
    const lobby = {
      host: playerId,
      status: 'waiting',
+     createdAt: Date.now(), // for future TTL cleanup of abandoned lobbies
      draftOrder: order.baseOrder,
      fullOrder: order.fullOrder,
      currentPick: 0,
@@ -1194,7 +1184,7 @@ export default function Home() {
  };
 
  // Load (or reload) the full player pool from CSV
- const loadPlayers = () => {
+ const loadPlayers = (attempt = 0) => {
  Papa.parse('/nba_fantasy_draft_players_1_240.csv', {
  header: true,
  download: true,
@@ -1204,10 +1194,14 @@ export default function Home() {
  .map((p) => ({ ...p, Overall: parseFloat(p.Overall) }))
  .filter((p) => p.Name && !isNaN(p.Overall))
  .sort((a, b) => b.Overall - a.Overall);
+ // If the fetch returned nothing (network blip / bad response), retry a couple
+ // times rather than silently leaving the app with an empty player pool.
+ if (parsed.length === 0 && attempt < 2) { setTimeout(() => loadPlayers(attempt + 1), 800); return; }
  allPlayersRef.current = parsed;
  setPlayers(parsed);
  setFilteredPlayers(parsed);
  },
+ error: () => { if (attempt < 2) setTimeout(() => loadPlayers(attempt + 1), 800); },
  });
  };
 
@@ -2761,53 +2755,6 @@ export default function Home() {
  const starS = star ? (teamSimStats(myLineup, (pl) => pl === star ? 'star' : 'starter').get(star.Name) || simStats(star, 'star')) : null;
  const seedEmoji = myConfSeed === 1 ? '' : myConfSeed <= 3 ? '' : myConfSeed <= 8 ? '' : '';
 
- // Star player blurb + highlights (same logic as MVP card)
- const starBlurb = (() => {
-   if (!star || !starS) return '';
-   const ln = star.Name.split(' ')[1] || star.Name;
-   const flavor = getPlayerFlavor(star, simSalt, starS, 'season');
-   if (flavor) return `${ln} ${flavor}.`;
-   return `${ln} was the engine all year — ${TEAM_NAMES[myAbbr]} goes as he goes.`;
- })();
- const starHighlights = (() => {
-   if (!star || !starS) return [];
-   const hseed = _nameHash(star.Name + 'star');
-   const sr = (off, lo, hi) => Math.floor(lo + _srand(hseed, off) * (hi - lo + 1));
-   const sp = (off, arr) => arr[sr(off, 0, arr.length - 1)];
-   const pts = starS.pts, reb = starS.reb, ast = starS.ast;
-   const stl = +(deriveStats(star)?.stl || 1.2).toFixed(1);
-   const blk = +(deriveStats(star)?.blk || 0.8).toFixed(1);
-   const bigGame = sr(10, Math.floor(pts * 1.45 + 4), Math.floor(pts * 1.75 + 8));
-   const hotStreak = sr(11, 10, 18);
-   const streakPts = sr(12, Math.floor(pts + 4), Math.floor(pts + 11));
-   const rebGame = sr(14, Math.floor(reb * 1.5 + 2), Math.floor(reb * 2.0 + 3));
-   const astGame = sr(15, Math.floor(ast * 1.6 + 2), Math.floor(ast * 2.2 + 3));
-   const months = ['October','November','December','January','February','March','April'];
-   const opponents = ['the Lakers','the Celtics','the Heat','the Knicks','the Warriors','the Suns','the Bucks','the Nuggets','the Clippers','the Mavs'];
-   const month1 = sp(20, months);
-   const month2 = sp(21, months.filter(m => m !== month1));
-   const opp1 = sp(22, opponents);
-   const opp2 = sp(23, opponents.filter(o => o !== opp1));
-   const pool = [
-     `${bigGame} points against ${opp1} in ${month1} — couldn't be stopped`,
-     `${hotStreak}-game stretch averaging ${streakPts} — took over the team`,
-     `${rebGame}-rebound night in ${month1} — owned the glass`,
-     `${astGame} assists, zero turnovers against ${opp2} — ran the offense perfectly`,
-     `${stl >= 1.8 ? `${stl} steals per game — always in the passing lanes` : `Consistent on both ends — ${stl} steals and constant pressure`}`,
-     `${blk >= 1.2 ? `${blk} blocks a game — the paint was protected all season` : `Smart defensive player — ${blk} blocks with great positioning`}`,
-     `Named Player of the Month in ${month2} — at some point it stopped being a surprise`,
-     `Carried ${TEAM_NAMES[myAbbr]} through a ${sr(40,4,8)}-game win streak in ${month2}`,
-     `Averaged ${streakPts} over the final ${sr(45,12,18)} games — turned it up late`,
-   ];
-   const chosen = [];
-   const used = new Set();
-   for (let attempt = 0; chosen.length < 3 && attempt < 30; attempt++) {
-     const idx = sr(50 + attempt, 0, pool.length - 1);
-     if (!used.has(idx)) { used.add(idx); chosen.push(pool[idx]); }
-   }
-   return chosen;
- })();
-
  return (
  <div className="view-fade" style={{ padding: '1.5rem 2rem 2.5rem', maxWidth: '860px', margin: '0 auto' }}>
 
@@ -2872,7 +2819,7 @@ export default function Home() {
  {starUrl ? (
  <img src={starUrl} alt={star?.Name}
  style={{ position: 'absolute', bottom: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', filter: 'contrast(1.1) saturate(1.4) brightness(1.1) drop-shadow(0 8px 16px rgba(0,0,0,0.5))' }}
- onError={e => e.currentTarget.style.display = 'none'} />
+ onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = teamLogo(myAbbr); e.currentTarget.style.objectFit = 'contain'; e.currentTarget.style.opacity = '0.25'; e.currentTarget.style.padding = '3.5rem'; e.currentTarget.style.filter = 'none'; }} />
  ) : (
  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.2 }}>
  <img src={teamLogo(myAbbr)} alt="" style={{ width: '70px', objectFit: 'contain' }} />
@@ -3006,67 +2953,6 @@ export default function Home() {
  const mvpUrl = leagueMvp ? getHeadshotUrl(leagueMvp.Name) : null;
  const mvpColor = mvpTeam ? (TEAM_COLORS[mvpTeam.abbr] || '#c9a227') : '#c9a227';
 
- // Fake MVP season blurb — built from actual sim stats so the numbers match
- const mvpBlurb = (() => {
- if (!leagueMvp || !mvpS) return '';
- const ln = leagueMvp.Name.split(' ')[1] || leagueMvp.Name;
- const flavor = getPlayerFlavor(leagueMvp, simSalt, mvpS, 'mvp');
- if (flavor) return `${ln} ${flavor}.`;
- return `${ln} was the best player in the league this year — ${TEAM_NAMES[mvpTeam?.abbr]} wouldn't have gotten there without him.`;
- })();
-
- // Stat-based highlights — seeded per player so they're stable across renders
- const mvpHighlights = (() => {
- if (!leagueMvp || !mvpS) return [];
- const hseed = _nameHash(leagueMvp.Name);
- const sr = (offset, lo, hi) => Math.floor(lo + _srand(hseed, offset) * (hi - lo + 1));
- const sp = (offset, arr) => arr[sr(offset, 0, arr.length - 1)];
-
- const pts = mvpS.pts;
- const reb = mvpS.reb;
- const ast = mvpS.ast;
- const stl = +(deriveStats(leagueMvp)?.stl || 1.2).toFixed(1);
- const blk = +(deriveStats(leagueMvp)?.blk || 0.8).toFixed(1);
-
- // Derived single-game peaks
- const bigGame = sr(10, Math.floor(pts * 1.45 + 4), Math.floor(pts * 1.75 + 8));
- const hotStreak = sr(11, 12, 20);
- const streakPts = sr(12, Math.floor(pts + 5), Math.floor(pts + 12));
- const threesMade = sr(13, 4, 9);
- const rebGame = sr(14, Math.floor(reb * 1.5 + 2), Math.floor(reb * 2.0 + 3));
- const astGame = sr(15, Math.floor(ast * 1.6 + 2), Math.floor(ast * 2.2 + 3));
- const months = ['October','November','December','January','February','March','April'];
- const opponents = ['the Lakers','the Celtics','the Heat','the Knicks','the Warriors','the Suns','the Bucks','the Nuggets','the Clippers','the Mavs'];
- const month1 = sp(20, months);
- const month2 = sp(21, months.filter(m => m !== month1));
- const opp1 = sp(22, opponents);
- const opp2 = sp(23, opponents.filter(o => o !== opp1));
-
- // Build a pool of possible highlights, pick 3 with no repeats
- const pool = [
- `${bigGame} points on ${opp1} in ${month1} — the building went silent`,
- `${hotStreak}-game stretch averaging ${streakPts} points — nobody had an answer for ${sr(30,2)===0?'a month':'six straight weeks'}`,
- `Finished the regular season averaging ${pts} / ${reb} / ${ast} — first time that stat line has been done in years`,
- `${threesMade} threes in a single game against ${opp2} in ${month2}`,
- `${rebGame}-rebound performance in ${month1} — ${sr(31,0,1)===0?'dominated the glass on both ends':'basically lived in the paint all night'}`,
- `${astGame} assists, zero turnovers against ${opp1} — ${sr(32,0,1)===0?'a masterclass in ball movement':'ran the offense like a point guard all night'}`,
- `${stl >= 2.0 ? `Led the league in steals at ${stl} per game — turned ${sr(33,0,1)===0?'chaos into fast breaks':'defense into offense all season'}` : `${stl} steals a game — always in the passing lanes, always a problem`}`,
- `${blk >= 1.5 ? `${blk} blocks a game — the paint was genuinely no-fly territory` : `Impactful on the defensive end in ways that don't always show up — ${blk} blocks, constant pressure`}`,
- `Named Player of the Month in ${month1} and ${month2} — at some point it stopped being a surprise`,
- `Carried ${TEAM_NAMES[mvpTeam?.abbr]} through a ${sr(40,5,9)}-game win streak ${sr(41,0,1)===0?`in ${month2}`:'in the second half'} — did it almost single-handedly`,
- `${sr(42,36,52)}-point game on ${sr(43,14,22)} of ${sr(44,20,30)} shooting — couldn't be stopped`,
- `Averaged ${streakPts} over the final ${sr(45,15,20)} games of the season — turned it up when it mattered`,
- ];
-
- // Pick 3 using seeded indices without repeating
- const chosen = [];
- const used = new Set();
- for (let attempt = 0; chosen.length < 3 && attempt < 30; attempt++) {
- const idx = sr(50 + attempt, 0, pool.length - 1);
- if (!used.has(idx)) { used.add(idx); chosen.push(pool[idx]); }
- }
- return chosen;
- })();
 
  const top15 = projections.filter(t => t.finish <= 15);
  const bot15 = projections.filter(t => t.finish > 15);
@@ -3309,7 +3195,7 @@ export default function Home() {
  {mvpUrl ? (
  <img src={mvpUrl} alt={leagueMvp.Name}
  style={{ position: 'absolute', bottom: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', filter: 'contrast(1.1) saturate(1.4) brightness(1.1) drop-shadow(0 8px 16px rgba(0,0,0,0.5))' }}
- onError={e => e.currentTarget.style.display = 'none'} />
+ onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = teamLogo(mvpTeam?.abbr); e.currentTarget.style.objectFit = 'contain'; e.currentTarget.style.opacity = '0.25'; e.currentTarget.style.padding = '3.5rem'; e.currentTarget.style.filter = 'none'; }} />
  ) : (
  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.2 }}>
  <img src={teamLogo(mvpTeam?.abbr)} alt="" style={{ width: '70px', objectFit: 'contain' }} />

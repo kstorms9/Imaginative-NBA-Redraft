@@ -6,9 +6,8 @@ export default function Document() {
       <Head>
         {/* ── Favicon ── */}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
-        <title>MY 5 — NBA Simulation</title>
+        {/* Title lives in _app.js (next/head) — a <title> here triggers a Next warning */}
 
         {/* ── SEO ── */}
         <meta name="description" content="Pick your 5, build your team, simulate the season. Anyone can win. Free, no sign-up required." />
