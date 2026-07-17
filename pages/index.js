@@ -2861,14 +2861,14 @@ export default function Home() {
  <div style={{ display: 'flex', flexDirection: 'column' }}>
  <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', border: '1px solid #ddd', padding: '0.45rem 0.75rem', marginBottom: '6px', borderRadius: '7px 7px 0 0' }}>Star Player</div>
  <div style={{
- borderRadius: '0 0 12px 12px', overflow: 'hidden',
+ borderRadius: '0 0 12px 12px', overflow: 'hidden', height: '300px',
  background: `linear-gradient(175deg, ${myTeamColor}dd 0%, ${myTeamColor}88 40%, #0d0d0d 100%)`,
  position: 'relative', display: 'flex', flexDirection: 'column',
  border: '1px solid #ddd',
  boxShadow: `0 8px 28px ${myTeamColor}44`,
  }}>
  <div style={{ position: 'absolute', bottom: 80, right: -4, fontSize: '6rem', fontWeight: '900', color: '#fff', opacity: 0.05, userSelect: 'none', lineHeight: 1 }}>{star?.Overall}</div>
- <div style={{ flex: 1, position: 'relative', minHeight: '180px', maxHeight: '220px' }}>
+ <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
  {starUrl ? (
  <img src={starUrl} alt={star?.Name}
  style={{ position: 'absolute', bottom: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', filter: 'contrast(1.1) saturate(1.4) brightness(1.1) drop-shadow(0 8px 16px rgba(0,0,0,0.5))' }}
@@ -2880,21 +2880,19 @@ export default function Home() {
  )}
  </div>
  <div style={{ height: '1px', background: '#ddd' }} />
- <div style={{ padding: '0.9rem 1rem 1rem', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', position: 'relative' }}>
- <div style={{ marginBottom: '8px' }}>
-   <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#fff', lineHeight: 1.1 }}>{star?.Name}</div>
- </div>
+ {/* Name + stats, sized up to fill the card now that the bio is gone */}
+ <div style={{ padding: '1.2rem 1.1rem 1.6rem', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', position: 'relative' }}>
+ <div style={{ fontSize: '1.55rem', fontWeight: '900', color: '#fff', lineHeight: 1.12, marginBottom: '26px' }}>{star?.Name}</div>
  {starS && (
- <div style={{ display: 'flex', gap: '0.9rem', marginBottom: '10px' }}>
+ <div style={{ display: 'flex', gap: '1.6rem' }}>
  {[['PTS', starS.pts], ['REB', starS.reb], ['AST', starS.ast]].map(([lbl, val]) => (
  <div key={lbl}>
- <div style={{ fontSize: '0.95rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
- <div style={{ fontSize: '0.48rem', color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: '0.05em', marginTop: '2px' }}>{lbl}</div>
+ <div style={{ fontSize: '1.7rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
+ <div style={{ fontSize: '0.58rem', color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: '0.06em', marginTop: '5px' }}>{lbl}</div>
  </div>
  ))}
  </div>
  )}
- {starBlurb && <p style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.85)', lineHeight: 1.5, margin: 0 }}>{starBlurb}</p>}
  </div>
  </div>
  </div>
@@ -3297,7 +3295,7 @@ export default function Home() {
  <div style={{ display: 'flex', flexDirection: 'column' }}>
  <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', border: '1px solid #ddd', padding: '0.45rem 0.75rem', marginBottom: '6px', borderRadius: '7px 7px 0 0' }}>League MVP</div>
  <div style={{
- borderRadius: '0 0 12px 12px', overflow: 'hidden',
+ borderRadius: '0 0 12px 12px', overflow: 'hidden', height: '300px',
  background: `linear-gradient(175deg, ${mvpColor}dd 0%, ${mvpColor}88 40%, #0d0d0d 100%)`,
  position: 'relative', display: 'flex', flexDirection: 'column',
  border: '1px solid #ddd',
@@ -3307,7 +3305,7 @@ export default function Home() {
  <div style={{ position: 'absolute', bottom: 100, right: -4, fontSize: '6rem', fontWeight: '900', color: '#fff', opacity: 0.05, userSelect: 'none', lineHeight: 1 }}>{leagueMvp.Overall}</div>
 
  {/* Photo */}
- <div style={{ flex: 1, position: 'relative', minHeight: '180px', maxHeight: '220px' }}>
+ <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
  {mvpUrl ? (
  <img src={mvpUrl} alt={leagueMvp.Name}
  style={{ position: 'absolute', bottom: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', filter: 'contrast(1.1) saturate(1.4) brightness(1.1) drop-shadow(0 8px 16px rgba(0,0,0,0.5))' }}
@@ -3323,21 +3321,19 @@ export default function Home() {
 
  <div style={{ height: '1px', background: '#ddd' }} />
  {/* Name plate */}
- <div style={{ padding: '0.9rem 1rem 1rem', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', position: 'relative' }}>
- <div style={{ marginBottom: '8px' }}>
-   <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#fff', lineHeight: 1.1 }}>{leagueMvp.Name}</div>
- </div>
+ {/* Name + stats, sized up to fill the card now that the bio is gone */}
+ <div style={{ padding: '1.2rem 1.1rem 1.6rem', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', position: 'relative' }}>
+ <div style={{ fontSize: '1.55rem', fontWeight: '900', color: '#fff', lineHeight: 1.12, marginBottom: '26px' }}>{leagueMvp.Name}</div>
  {mvpS && (
- <div style={{ display: 'flex', gap: '0.9rem', marginBottom: '10px' }}>
+ <div style={{ display: 'flex', gap: '1.6rem' }}>
  {[['PTS', mvpS.pts], ['REB', mvpS.reb], ['AST', mvpS.ast]].map(([lbl, val]) => (
  <div key={lbl}>
- <div style={{ fontSize: '0.95rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
- <div style={{ fontSize: '0.48rem', color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: '0.05em', marginTop: '2px' }}>{lbl}</div>
+ <div style={{ fontSize: '1.7rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
+ <div style={{ fontSize: '0.58rem', color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: '0.06em', marginTop: '5px' }}>{lbl}</div>
  </div>
  ))}
  </div>
  )}
- {mvpBlurb && <p style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.85)', lineHeight: 1.5, margin: 0 }}>{mvpBlurb}</p>}
  </div>
  </div>
  </div>
