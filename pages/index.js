@@ -2279,7 +2279,7 @@ export default function Home() {
  {/* Team name */}
  <div>
  <div style={{ fontSize: '0.65rem', fontWeight: '800', letterSpacing: '0.18em', textTransform: 'uppercase', color: color, marginBottom: '0.35rem' }}>You selected</div>
- <div style={{ fontSize: '2rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{TEAM_NAMES[abbr]}</div>
+ <div style={{ fontSize: '2rem', fontWeight: '900', color: '#fff', lineHeight: 1.1 }}>{TEAM_NAMES[abbr]}</div>
  </div>
  {/* Draft slot pill */}
  <div style={{ display: 'inline-flex', gap: '1.5rem', background: '#f5f5f5', borderRadius: '12px', padding: '0.6rem 1.4rem' }}>
@@ -2356,12 +2356,12 @@ export default function Home() {
  </span>
  )}
  </div>
- <div style={{ display: 'flex', gap: '2rem', marginBottom: '2rem' }}>
+ <div className="draft-layout" style={{ display: 'flex', gap: '2rem', marginBottom: '2rem' }}>
 
  {/* My Lineup */}
  <div style={{ minWidth: '280px' }}>
- <h2 style={{ marginBottom: '0.5rem' }}>My Lineup</h2>
- <p style={{ fontSize: '0.85rem', color: '#666', marginBottom: '0.75rem', minHeight: '1.2em' }}>
+ <h2 style={{ marginBottom: '0.5rem', color: '#fff' }}>My Lineup</h2>
+ <p style={{ fontSize: '0.85rem', color: '#aaa', marginBottom: '0.75rem', minHeight: '1.2em' }}>
  {pendingPlayer
  ? `Place ${pendingPlayer.Name} — click a slot`
  : movingSlot !== null
@@ -2419,7 +2419,7 @@ export default function Home() {
 
  {/* Player Pool */}
  <div style={{ flex: 1 }}>
- <h2 style={{ marginBottom: '0.5rem' }}>Available Players</h2>
+ <h2 style={{ marginBottom: '0.5rem', color: '#fff' }}>Available Players</h2>
  <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
  <input
  type="text"
