@@ -2882,12 +2882,12 @@ export default function Home() {
  <div style={{ height: '1px', background: '#ddd' }} />
  {/* Name + stats, sized up to fill the card now that the bio is gone */}
  <div style={{ padding: '1rem 1.1rem 1.15rem', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', position: 'relative' }}>
- <div style={{ fontSize: '1.25rem', fontWeight: '900', color: '#fff', lineHeight: 1.15, marginBottom: '12px' }}>{star?.Name}</div>
+ <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#fff', lineHeight: 1.15, marginBottom: '9px' }}>{star?.Name}</div>
  {starS && (
  <div style={{ display: 'flex', gap: '1.1rem' }}>
  {[['PTS', starS.pts], ['REB', starS.reb], ['AST', starS.ast]].map(([lbl, val]) => (
  <div key={lbl}>
- <div style={{ fontSize: '1.25rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
+ <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
  <div style={{ fontSize: '0.5rem', color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: '0.06em', marginTop: '3px' }}>{lbl}</div>
  </div>
  ))}
@@ -3323,12 +3323,12 @@ export default function Home() {
  {/* Name plate */}
  {/* Name + stats, sized up to fill the card now that the bio is gone */}
  <div style={{ padding: '1rem 1.1rem 1.15rem', background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', position: 'relative' }}>
- <div style={{ fontSize: '1.25rem', fontWeight: '900', color: '#fff', lineHeight: 1.15, marginBottom: '12px' }}>{leagueMvp.Name}</div>
+ <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#fff', lineHeight: 1.15, marginBottom: '9px' }}>{leagueMvp.Name}</div>
  {mvpS && (
  <div style={{ display: 'flex', gap: '1.1rem' }}>
  {[['PTS', mvpS.pts], ['REB', mvpS.reb], ['AST', mvpS.ast]].map(([lbl, val]) => (
  <div key={lbl}>
- <div style={{ fontSize: '1.25rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
+ <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#fff', lineHeight: 1 }}>{val}</div>
  <div style={{ fontSize: '0.5rem', color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: '0.06em', marginTop: '3px' }}>{lbl}</div>
  </div>
  ))}
