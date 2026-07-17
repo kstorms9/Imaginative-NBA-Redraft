@@ -1984,6 +1984,9 @@ export default function Home() {
        <div style={{ marginTop: '1rem', display: 'inline-block', fontSize: '0.65rem', fontWeight: '800', color: '#555', background: '#f5f5f5', padding: '3px 10px', borderRadius: '20px' }}>2–4 players</div>
      </div>
    </div>
+   <div style={{ fontSize: '0.56rem', color: 'rgba(0,0,0,0.42)', fontWeight: '600', letterSpacing: '0.01em', lineHeight: 1.55, maxWidth: '430px', marginTop: '0.25rem' }}>
+     Not affiliated with or endorsed by the NBA, its teams, or players. Team names, logos, and player likenesses are the property of their respective owners. For entertainment only.
+   </div>
  </div>
  </div>
  ) : null}
