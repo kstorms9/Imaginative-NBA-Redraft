@@ -2899,7 +2899,7 @@ export default function Home() {
  }}>{LINEUP_LABELS[i]}</span>
  {p ? (
  <>
- <span style={{ flex: 1, fontSize: '0.85rem', fontWeight: isStar ? '800' : '500', color: '#111' }}>{p.Name}</span>
+ <span style={{ flex: 1, fontSize: '0.85rem', fontWeight: isStar ? '800' : '500', color: isStar ? '#fff' : '#111' }}>{p.Name}</span>
  {isStar && <span style={{ fontSize: '0.52rem', background: myTeamColor, color: '#fff', padding: '1px 6px', borderRadius: '3px', fontWeight: '800', flexShrink: 0 }}>STAR</span>}
  {s && (
    <div style={{ display: 'flex', gap: '6px', flexShrink: 0, marginLeft: '6px' }}>
@@ -2990,7 +2990,7 @@ export default function Home() {
  const slots = buildSlots(roster);
 
  return (
- <div style={{ marginBottom: '0', overflow: 'hidden', animationDelay: `${finish * 14}ms`, border: isExpanded ? `1px solid ${color}44` : '1px solid transparent', borderRadius: '5px', transition: 'border-color 0.15s' }}>
+ <div style={{ marginBottom: '0', overflow: 'hidden', animationDelay: `${finish * 14}ms`, border: isExpanded ? `1px solid ${color}44` : '1px solid transparent', borderRadius: '5px', transition: 'border-color 0.15s', background: '#fff' }}>
    {/* Main row — fixed height (box-sizing:border-box so padding never grows it);
       sized so 15 rows match the MVP card height beside it */}
    <div
@@ -3244,7 +3244,7 @@ export default function Home() {
  {/* Standings two cols */}
  <div style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column' }}>
    <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', border: '1px solid #ddd', padding: '0.45rem 0.75rem', marginBottom: '6px', borderRadius: '7px 7px 0 0' }}>Regular Season Standings</div>
-   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0' }}>
+   <div className="standings-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0' }}>
      <div>{top15.map(t => <StandingsRow key={t.abbr} {...t} />)}</div>
      <div>{bot15.map(t => <StandingsRow key={t.abbr} {...t} />)}</div>
    </div>
