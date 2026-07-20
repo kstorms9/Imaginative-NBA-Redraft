@@ -1930,6 +1930,19 @@ export default function Home() {
  /* Team selection */
  .team-grid { grid-template-columns: repeat(3, 1fr) !important; }
 
+ /* Header: keep the title on one line and drop the subtitle so the bar
+    stays compact instead of wrapping to 5+ lines on a phone */
+ .sel-title { white-space: nowrap; }
+ .sel-sub { display: none !important; }
+
+ /* Results tabs: trim the wide desktop side-padding, and wrap the results
+    header so the forward nav button drops to its own full-width row instead
+    of overflowing off the right edge on a phone. */
+ .view-fade { padding-left: 1rem !important; padding-right: 1rem !important; }
+ .results-header { flex-wrap: wrap !important; }
+ .results-header > button:last-child,
+ .results-header > div:last-child { width: 100% !important; margin-top: 0.3rem; }
+
  /* Draft board */
  .draft-board { grid-template-columns: repeat(2, 1fr) !important; }
 
@@ -2074,8 +2087,8 @@ export default function Home() {
        <div style={{ marginBottom: '1rem', background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)', borderRadius: '10px', padding: '0.55rem 1rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0 }}><span style={{ fontSize: '0.78rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
          <div style={{ width: '1px', height: '16px', background: 'rgba(255,255,255,0.25)', flexShrink: 0 }} />
-         <span style={{ fontSize: '0.78rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.01em', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Pick Your Team</span>
-         <span style={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.6)', fontWeight: '600' }}>Multiplayer · Snake Draft</span>
+         <span className="sel-title" style={{ fontSize: '0.78rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.01em', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Pick Your Team</span>
+         <span className="sel-sub" style={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.6)', fontWeight: '600' }}>Multiplayer · Snake Draft</span>
          {/* Show who picked what */}
          <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
            {Object.values(lobbyData.players || {}).map((p, i) => (
@@ -2195,8 +2208,8 @@ export default function Home() {
    <div style={{ width: '1px', height: '14px', background: 'rgba(255,255,255,0.2)', flexShrink: 0 }} />
    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0 }}><span style={{ fontSize: '0.78rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
    <div style={{ width: '1px', height: '16px', background: 'rgba(255,255,255,0.25)', flexShrink: 0 }} />
-   <span style={{ fontSize: '0.78rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.01em', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Pick Your Team</span>
-   <span style={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.6)', fontWeight: '600', textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}>NBA Simulation · Snake Draft · Full Season</span>
+   <span className="sel-title" style={{ fontSize: '0.78rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.01em', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Pick Your Team</span>
+   <span className="sel-sub" style={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.6)', fontWeight: '600', textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}>NBA Simulation · Snake Draft · Full Season</span>
    {username && (
      <span onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ marginLeft: 'auto', fontSize: '0.72rem', fontWeight: '800', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', cursor: 'pointer', flexShrink: 0 }}>{username}</span>
    )}
@@ -2666,7 +2679,7 @@ export default function Home() {
  alt={abbr}
  style={{ width: '14px', height: '14px', objectFit: 'contain', flexShrink: 0 }}
  />
- <span style={{ fontWeight: 'bold', fontSize: '0.62rem', color: '#111' }}>
+ <span style={{ fontWeight: 'bold', fontSize: '0.62rem', color: '#f0f0f0' }}>
  {abbr}
  </span>
  {isUser && <span style={{ fontSize: '0.48rem', fontWeight: '800', color: teamColor, background: `${teamColor}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em' }}>YOU</span>}
@@ -2762,7 +2775,7 @@ export default function Home() {
  <div className="view-fade" style={{ padding: '1.5rem 2rem 2.5rem', maxWidth: '860px', margin: '0 auto' }}>
 
  {/* Header — dark hero */}
- <div style={{
+ <div className="results-header" style={{
    background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
    borderRadius: '14px',
    padding: '1.1rem 1.4rem',
@@ -3141,7 +3154,7 @@ export default function Home() {
  <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1000px', margin: '0 auto' }}>
 
  {/* Header — full-width dark hero, same format as playoffs page */}
- <div style={{
+ <div className="results-header" style={{
    background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
    borderRadius: '14px',
    padding: '1.1rem 1.4rem',
