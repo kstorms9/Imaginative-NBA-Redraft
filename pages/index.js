@@ -2596,12 +2596,10 @@ export default function Home() {
  </span>
  {draftCountdown !== null && (
  <span style={{
- display: 'inline-flex', alignItems: 'center', gap: '7px',
- fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
- color: '#fff', background: '#111', padding: '3px 6px 3px 10px', borderRadius: '20px',
+ fontSize: '0.78rem', fontWeight: '700', color: '#555',
+ textTransform: 'uppercase', letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums',
  }}>
- Draft starts in
- <span key={draftCountdown} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: '18px', height: '18px', borderRadius: '50%', background: 'rgba(255,255,255,0.18)', fontVariantNumeric: 'tabular-nums' }}>{draftCountdown}</span>
+ Draft starts in {draftCountdown}
  </span>
  )}
  {onClock && draftCountdown === null && (
