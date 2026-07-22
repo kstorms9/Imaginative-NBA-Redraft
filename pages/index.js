@@ -2300,49 +2300,55 @@ export default function Home() {
  const color = TEAM_COLORS[abbr] || '#222';
  const draftSlot = (baseDraftOrder || []).indexOf(userTeamIndex) + 1;
  return (
- <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', gap: '1.5rem', textAlign: 'center' }}>
- <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', alignSelf: 'center' }}><span style={{ fontSize: '1rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
- {/* Logo */}
- <img src={teamLogo(abbr)} alt={abbr} style={{ width: '100px', height: '100px', objectFit: 'contain', filter: 'drop-shadow(0 4px 16px rgba(0,0,0,0.12))' }} />
- {/* Team name */}
- <div>
- <div style={{ fontSize: '0.65rem', fontWeight: '800', letterSpacing: '0.18em', textTransform: 'uppercase', color: color, marginBottom: '0.35rem' }}>You selected</div>
- <div style={{ fontSize: '2rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{TEAM_NAMES[abbr]}</div>
+ <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '72vh', padding: '1.25rem' }}>
+ <div style={{ width: '100%', maxWidth: '400px', background: '#fff', borderRadius: '20px', border: '1px solid #ececec', boxShadow: '0 14px 44px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
+ {/* Team-tinted header */}
+ <div style={{ background: `linear-gradient(160deg, ${color}1f 0%, ${color}0a 55%, transparent 100%)`, padding: '1.6rem 1.5rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.95rem', borderBottom: '1px solid #f0f0f0' }}>
+ <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 12px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.9rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
+ <div style={{ width: '108px', height: '108px', borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 6px 20px ${color}33`, border: `3px solid ${color}22` }}>
+ <img src={teamLogo(abbr)} alt={abbr} style={{ width: '72px', height: '72px', objectFit: 'contain' }} />
  </div>
- {/* Draft slot pill */}
- <div style={{ display: 'inline-flex', gap: '1.5rem', background: '#f5f5f5', borderRadius: '12px', padding: '0.6rem 1.4rem' }}>
  <div style={{ textAlign: 'center' }}>
- <div style={{ fontSize: '1.3rem', fontWeight: '900', color: color }}>{draftSlot || '—'}</div>
- <div style={{ fontSize: '0.55rem', fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#999' }}>Draft Pick</div>
- </div>
- <div style={{ width: '1px', background: '#ddd' }} />
- <div style={{ textAlign: 'center' }}>
- <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#111' }}>5</div>
- <div style={{ fontSize: '0.55rem', fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#999' }}>Rounds</div>
- </div>
- <div style={{ width: '1px', background: '#ddd' }} />
- <div style={{ textAlign: 'center' }}>
- <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#111' }}>30</div>
- <div style={{ fontSize: '0.55rem', fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#999' }}>Teams</div>
+ <div style={{ fontSize: '0.6rem', fontWeight: '800', letterSpacing: '0.2em', textTransform: 'uppercase', color: color, marginBottom: '0.3rem' }}>You selected</div>
+ <div style={{ fontSize: '1.7rem', fontWeight: '900', color: '#111', lineHeight: 1.05 }}>{TEAM_NAMES[abbr]}</div>
  </div>
  </div>
- {/* Timer toggle */}
-
+ {/* Body */}
+ <div style={{ padding: '1.35rem 1.5rem 1.6rem', display: 'flex', flexDirection: 'column', gap: '1.3rem' }}>
+ {/* Draft slot / rounds / teams */}
+ <div style={{ display: 'flex', alignItems: 'center' }}>
+ <div style={{ flex: 1, textAlign: 'center' }}>
+ <div style={{ fontSize: '1.35rem', fontWeight: '900', color: color }}>{draftSlot || '—'}</div>
+ <div style={{ fontSize: '0.52rem', fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#999', marginTop: '2px' }}>Draft Pick</div>
+ </div>
+ <div style={{ width: '1px', alignSelf: 'stretch', background: '#eee' }} />
+ <div style={{ flex: 1, textAlign: 'center' }}>
+ <div style={{ fontSize: '1.35rem', fontWeight: '900', color: '#111' }}>5</div>
+ <div style={{ fontSize: '0.52rem', fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#999', marginTop: '2px' }}>Rounds</div>
+ </div>
+ <div style={{ width: '1px', alignSelf: 'stretch', background: '#eee' }} />
+ <div style={{ flex: 1, textAlign: 'center' }}>
+ <div style={{ fontSize: '1.35rem', fontWeight: '900', color: '#111' }}>30</div>
+ <div style={{ fontSize: '0.52rem', fontWeight: '700', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#999', marginTop: '2px' }}>Teams</div>
+ </div>
+ </div>
  {/* Buttons */}
- <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+ <div style={{ display: 'flex', gap: '0.6rem' }}>
  <button
  onClick={() => { setUserTeamIndex(null); setDraftOrder([]); setBaseDraftOrder([]); setDraftReady(false); }}
- style={{ fontSize: '0.8rem', fontWeight: '700', padding: '0.55rem 1.2rem', borderRadius: '8px', border: '1px solid #ddd', background: '#fff', color: '#666', cursor: 'pointer' }}
+ style={{ fontSize: '0.8rem', fontWeight: '700', padding: '0.7rem 1rem', borderRadius: '10px', border: '1px solid #e2e2e2', background: '#fff', color: '#666', cursor: 'pointer', flexShrink: 0 }}
  >
- ← Change Team
+ ← Change
  </button>
  <button
  className="start-btn"
  onClick={() => { setDraftReady(true); setDraftCountdown(5); }}
- style={{ fontSize: '1rem', fontWeight: '900', padding: '0.75rem 2.4rem', borderRadius: '10px', border: 'none', background: color, color: '#fff', cursor: 'pointer', letterSpacing: '0.04em', boxShadow: `0 4px 18px ${color}55`, transition: 'transform 0.1s, box-shadow 0.1s', '--hsh': `${color}77` }}
+ style={{ flex: 1, fontSize: '1rem', fontWeight: '900', padding: '0.7rem 1rem', borderRadius: '10px', border: 'none', background: color, color: '#fff', cursor: 'pointer', letterSpacing: '0.04em', boxShadow: `0 4px 18px ${color}55`, transition: 'transform 0.1s, box-shadow 0.1s', '--hsh': `${color}77` }}
  >
  Start Draft →
  </button>
+ </div>
+ </div>
  </div>
  </div>
  );
