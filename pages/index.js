@@ -2358,37 +2358,45 @@ export default function Home() {
  {/* Pick Screen */}
  {draftTurn === 0 && pickingPhase && (
  <>
- <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
- <button
- onClick={() => { setPickingPhase(false); setPendingPlayer(null); setMovingSlot(null); }}
- style={{
- fontSize: '0.8rem', padding: '5px 14px', borderRadius: '6px',
- border: '1px solid #ccc', background: '#f5f5f5', cursor: 'pointer',
- }}
- >
- ← Back to Draft Board
- </button>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '1rem', flexWrap: 'wrap', minHeight: '32px' }}>
+ <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '2px 9px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.65rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
+ <span style={{ color: '#ddd' }}>·</span>
  {draftOrder.length > 0 && (
  <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#555', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
  Round {Math.floor(currentPick / 30) + 1} &nbsp;·&nbsp; Pick {currentPick + 1} of {draftOrder.length}
  </span>
  )}
  <span style={{
- fontSize: '0.75rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
+ fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
  color: '#fff', background: TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222',
- padding: '3px 10px', borderRadius: '20px',
+ padding: '4px 11px', borderRadius: '20px',
  }}>
- YOU'RE ON THE CLOCK
+ You're on the clock
  </span>
  {timerEnabled && (
  <span style={{
- fontSize: '1.1rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums',
- color: timeLeft <= 5 ? '#d00' : timeLeft <= 10 ? '#E85D20' : '#333',
+ fontSize: '0.7rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums',
+ letterSpacing: '0.04em', color: '#fff',
+ background: timeLeft <= 5 ? '#d00' : timeLeft <= 10 ? '#E85D20' : (TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222'),
+ padding: '4px 11px', borderRadius: '20px', minWidth: '2.4rem', textAlign: 'center',
  animation: timeLeft <= 5 ? 'pulse 0.5s infinite' : 'none',
  }}>
  {timeLeft}s
  </span>
  )}
+ <div style={{ marginLeft: 'auto' }}>
+ <button
+ onClick={() => { setPickingPhase(false); setPendingPlayer(null); setMovingSlot(null); }}
+ style={{
+ fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
+ padding: '4px 13px', borderRadius: '20px',
+ border: '1px solid #ddd', background: '#f0f0f0', color: '#555', cursor: 'pointer',
+ boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+ }}
+ >
+ ← Back to Board
+ </button>
+ </div>
  </div>
  <div className="draft-layout" style={{ display: 'flex', gap: '2rem', marginBottom: '2rem' }}>
 
@@ -2594,8 +2602,8 @@ export default function Home() {
  <>
  {/* Round / pick counter */}
  {totalPicks > 0 && !draftFinished && (
- <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
- <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', padding: '2px 8px' }}><span style={{ fontSize: '0.65rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '0.75rem', flexWrap: 'wrap', minHeight: '32px' }}>
+ <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '2px 9px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.65rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
  <span style={{ color: '#ddd' }}>·</span>
  <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#555', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
  Round {round} &nbsp;·&nbsp; Pick {currentPick + 1} of {totalPicks}
@@ -2612,22 +2620,22 @@ export default function Home() {
  <span
  onClick={() => setPickingPhase(true)}
  style={{
- fontSize: '0.75rem', fontWeight: '800', textTransform: 'uppercase',
+ fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase',
  letterSpacing: '0.06em', color: '#fff',
  background: TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222',
- padding: '3px 10px', borderRadius: '20px',
+ padding: '4px 11px', borderRadius: '20px',
  cursor: 'pointer',
  }}
  >
- YOU'RE ON THE CLOCK
+ You're on the clock
  </span>
  )}
  {onClock && timerEnabled && draftCountdown === null && (
  <span style={{
- fontSize: '0.75rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums',
+ fontSize: '0.7rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums',
  letterSpacing: '0.04em', color: '#fff',
  background: timeLeft <= 5 ? '#d00' : timeLeft <= 10 ? '#E85D20' : (TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222'),
- padding: '3px 10px', borderRadius: '20px', minWidth: '2.4rem', textAlign: 'center',
+ padding: '4px 11px', borderRadius: '20px', minWidth: '2.4rem', textAlign: 'center',
  animation: timeLeft <= 5 ? 'pulse 0.5s infinite' : 'none',
  }}>
  {timeLeft}s
@@ -2636,11 +2644,11 @@ export default function Home() {
  <div style={{ marginLeft: 'auto' }}>
    {(gameMode !== 'multiplayer' || lobbyPlayerId === lobbyData?.host) && draftCountdown === null && (
    <button onClick={() => setShowSimConfirm(true)} style={{
-     fontSize: '0.72rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
-     padding: '5px 14px', borderRadius: '20px', border: '1px solid #ddd', cursor: 'pointer',
+     fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
+     padding: '4px 13px', borderRadius: '20px', border: '1px solid #ddd', cursor: 'pointer',
      background: '#f0f0f0', color: '#555',
      boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
-   }}>SIM DRAFT</button>
+   }}>Sim Draft</button>
    )}
  </div>
  </div>
