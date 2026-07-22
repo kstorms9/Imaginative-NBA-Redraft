@@ -3512,17 +3512,8 @@ export default function Home() {
  );
  })}
  </div>
- {/* Win probability — center column, visually separated by bg */}
- <div className="h2h-center" style={{ width: '80px', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.5rem 0.4rem', gap: '0.35rem', background: '#f9f9f9', borderLeft: '1px solid #ececec', borderRight: '1px solid #ececec' }}>
- <div style={{ fontSize: '0.44rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#bbb', textAlign: 'center' }}>Win prob</div>
- <div style={{ width: '100%', height: '7px', borderRadius: '4px', overflow: 'hidden', background: `${oppColor}28` }}>
- <div style={{ width: `${myWinPct}%`, height: '100%', background: myTeamColor, borderRadius: '4px', transition: 'width 0.6s ease' }} />
- </div>
- <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
- <span style={{ fontSize: '0.62rem', fontWeight: '900', color: myTeamColor }}>{myWinPct}%</span>
- <span style={{ fontSize: '0.62rem', fontWeight: '900', color: oppColor }}>{100 - myWinPct}%</span>
- </div>
- </div>
+ {/* Divider between the two teams */}
+ <div style={{ width: '1px', flexShrink: 0, background: '#ececec' }} />
  {/* Opponent */}
  <div style={{ flex: 1, padding: '0.85rem 1.1rem 0.85rem 1rem' }}>
  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem', flexDirection: 'row-reverse' }}>
