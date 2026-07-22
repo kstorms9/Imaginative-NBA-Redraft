@@ -2749,8 +2749,8 @@ export default function Home() {
  }}>
  <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '40px', height: '40px', objectFit: 'contain', flexShrink: 0 }} />
  <div style={{ flex: 1 }}>
- <div style={{ fontSize: '0.6rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.14em', color: '#aaa', lineHeight: 1, marginBottom: '2px' }}>Draft Complete</div>
  <div style={{ fontSize: '1rem', fontWeight: '900', color: myTeamColor, lineHeight: 1.1 }}>{TEAM_NAMES[myAbbr]}</div>
+ <div style={{ fontSize: '0.6rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.14em', color: '#aaa', lineHeight: 1, marginTop: '3px' }}>Draft Complete</div>
  </div>
  <button
  onClick={() => setShowSummary(true)}
