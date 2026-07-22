@@ -2751,9 +2751,6 @@ export default function Home() {
  <div style={{ flex: 1 }}>
  <div style={{ fontSize: '0.6rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.14em', color: '#aaa', lineHeight: 1, marginBottom: '2px' }}>Draft Complete</div>
  <div style={{ fontSize: '1rem', fontWeight: '900', color: myTeamColor, lineHeight: 1.1 }}>{TEAM_NAMES[myAbbr]}</div>
- <div style={{ fontSize: '0.72rem', color: '#888', marginTop: '1px' }}>
- {myWins}–{myLosses} &nbsp;·&nbsp; {myConfLabel}
- </div>
  </div>
  <button
  onClick={() => setShowSummary(true)}
