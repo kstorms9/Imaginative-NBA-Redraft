@@ -3453,6 +3453,105 @@ export default function Home() {
    );
  })() : null;
 
+ // Head-to-head preview for the user's upcoming series. On mobile it sits at
+ // the top of the view; on desktop it's tucked into the bracket's empty
+ // center-top space (mirroring where the champion card later appears below the
+ // Finals), so you don't have to scroll between the Sim button and the bracket.
+ const showMatchup = userInPlayoffs && playoffPhase < 4 && h2hOpponent && !(userElimPhase !== null && playoffPhase >= userElimPhase);
+ const matchupCardEl = showMatchup ? (() => {
+ const oppColor = TEAM_COLORS[h2hOpponent] || '#888';
+ const myTop3 = getTop3(myAbbr);
+ const oppTop3 = getTop3(h2hOpponent);
+ // Usage-scaled over each FULL roster so these numbers match every other panel
+ const myStar = getRoster(myAbbr).sort((a, b) => b.Overall - a.Overall)[0];
+ const oppStar = getRoster(h2hOpponent).sort((a, b) => b.Overall - a.Overall)[0];
+ const myTs = teamSimStats(getRoster(myAbbr), (pl) => pl === myStar ? 'star' : 'starter');
+ const oppTs = teamSimStats(getRoster(h2hOpponent), (pl) => pl === oppStar ? 'star' : 'starter');
+ const roundLabel = roundNames[playoffPhase + 1];
+ return (
+ <div className="matchup-card" style={{
+ maxWidth: '560px', margin: '0 auto 0.9rem',
+ borderRadius: '12px', overflow: 'hidden',
+ border: `1px solid ${myTeamColor}33`,
+ background: '#fff',
+ boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
+ animation: 'none',
+ }}>
+ {/* Header */}
+ <div style={{
+ display: 'flex', alignItems: 'center', justifyContent: 'center',
+ gap: '0.5rem', padding: '0.5rem 1rem',
+ background: `linear-gradient(90deg, ${myTeamColor}18, ${oppColor}18)`,
+ borderBottom: '1px solid #f0f0f0',
+ }}>
+ <span style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.13em', color: '#888' }}>Your {roundLabel} Matchup</span>
+ </div>
+ {/* Teams */}
+ <div className="h2h-teams" style={{ display: 'flex' }}>
+ {/* My team */}
+ <div style={{ flex: 1, padding: '0.85rem 1rem 0.85rem 1.1rem' }}>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem' }}>
+ <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '28px', height: '28px', objectFit: 'contain' }} />
+ <div>
+ <div style={{ fontSize: '0.76rem', fontWeight: '900', color: myTeamColor }}>{TEAM_NAMES[myAbbr]}</div>
+ <div style={{ fontSize: '0.58rem', color: '#aaa' }}>{myWins}–{myLosses}</div>
+ </div>
+ </div>
+ {myTop3.map((p, i) => {
+ const s = myTs.get(p.Name) || simStats(p, i === 0 ? 'star' : 'starter');
+ const hsUrl = getHeadshotUrl(p.Name);
+ return (
+ <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 0', borderTop: '1px solid #f2f2f2' }}>
+   <div style={{ width: '26px', height: '26px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${myTeamColor}18`, border: `2px solid ${i === 0 ? myTeamColor : '#eee'}` }}>
+     {hsUrl ? <img src={hsUrl} alt={p.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.0) translateY(2px)' }} onError={e => { e.currentTarget.style.display='none'; }} />
+     : <div style={{ width:'100%',height:'100%',display:'flex',alignItems:'center',justifyContent:'center' }}><span style={{ fontSize:'0.55rem',color:myTeamColor,fontWeight:'800' }}>{p.Name?.[0]}</span></div>}
+   </div>
+   <span style={{ flex: 1, fontSize: '0.72rem', fontWeight: i === 0 ? '800' : '500', color: '#111' }}>{p.Name}</span>
+   <span style={{ fontSize: '0.64rem', color: '#999' }}>{s?.pts}/{s?.reb}/{s?.ast}</span>
+ </div>
+ );
+ })}
+ </div>
+ {/* Win probability — center column, visually separated by bg */}
+ <div className="h2h-center" style={{ width: '80px', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.5rem 0.4rem', gap: '0.35rem', background: '#f9f9f9', borderLeft: '1px solid #ececec', borderRight: '1px solid #ececec' }}>
+ <div style={{ fontSize: '0.44rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#bbb', textAlign: 'center' }}>Win prob</div>
+ <div style={{ width: '100%', height: '7px', borderRadius: '4px', overflow: 'hidden', background: `${oppColor}28` }}>
+ <div style={{ width: `${myWinPct}%`, height: '100%', background: myTeamColor, borderRadius: '4px', transition: 'width 0.6s ease' }} />
+ </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
+ <span style={{ fontSize: '0.62rem', fontWeight: '900', color: myTeamColor }}>{myWinPct}%</span>
+ <span style={{ fontSize: '0.62rem', fontWeight: '900', color: oppColor }}>{100 - myWinPct}%</span>
+ </div>
+ </div>
+ {/* Opponent */}
+ <div style={{ flex: 1, padding: '0.85rem 1.1rem 0.85rem 1rem' }}>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem', flexDirection: 'row-reverse' }}>
+ <img src={teamLogo(h2hOpponent)} alt={h2hOpponent} style={{ width: '28px', height: '28px', objectFit: 'contain' }} />
+ <div style={{ textAlign: 'right' }}>
+ <div style={{ fontSize: '0.76rem', fontWeight: '900', color: oppColor }}>{TEAM_NAMES[h2hOpponent]}</div>
+ <div style={{ fontSize: '0.58rem', color: '#aaa' }}>{projections.find(t=>t.abbr===h2hOpponent)?.wins}–{82-(projections.find(t=>t.abbr===h2hOpponent)?.wins||0)}</div>
+ </div>
+ </div>
+ {oppTop3.map((p, i) => {
+ const s = oppTs.get(p.Name) || simStats(p, i === 0 ? 'star' : 'starter');
+ const hsUrl = getHeadshotUrl(p.Name);
+ return (
+ <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 0', borderTop: '1px solid #f2f2f2', flexDirection: 'row-reverse' }}>
+   <div style={{ width: '26px', height: '26px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${oppColor}18`, border: `2px solid ${i === 0 ? oppColor : '#eee'}` }}>
+     {hsUrl ? <img src={hsUrl} alt={p.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.0) translateY(2px)' }} onError={e => { e.currentTarget.style.display='none'; }} />
+     : <div style={{ width:'100%',height:'100%',display:'flex',alignItems:'center',justifyContent:'center' }}><span style={{ fontSize:'0.55rem',color:oppColor,fontWeight:'800' }}>{p.Name?.[0]}</span></div>}
+   </div>
+   <span style={{ flex: 1, fontSize: '0.72rem', fontWeight: i === 0 ? '800' : '500', color: '#111', textAlign: 'right' }}>{p.Name}</span>
+   <span style={{ fontSize: '0.64rem', color: '#999' }}>{s?.pts}/{s?.reb}/{s?.ast}</span>
+ </div>
+ );
+ })}
+ </div>
+ </div>
+ </div>
+ );
+ })() : null;
+
  return (
  <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1060px', margin: '0 auto', background: '#f7f7f9', minHeight: '100vh', borderRadius: '0' }}>
 
@@ -3550,100 +3649,9 @@ export default function Home() {
  )}
  </div>{/* end dark header */}
 
- {/* Head-to-head matchup preview */}
- {userInPlayoffs && playoffPhase < 4 && h2hOpponent && !(userElimPhase !== null && playoffPhase >= userElimPhase) && (() => {
- const oppColor = TEAM_COLORS[h2hOpponent] || '#888';
- const myTop3 = getTop3(myAbbr);
- const oppTop3 = getTop3(h2hOpponent);
- // Usage-scaled over each FULL roster so these numbers match every other panel
- const myStar = getRoster(myAbbr).sort((a, b) => b.Overall - a.Overall)[0];
- const oppStar = getRoster(h2hOpponent).sort((a, b) => b.Overall - a.Overall)[0];
- const myTs = teamSimStats(getRoster(myAbbr), (pl) => pl === myStar ? 'star' : 'starter');
- const oppTs = teamSimStats(getRoster(h2hOpponent), (pl) => pl === oppStar ? 'star' : 'starter');
- const roundLabel = roundNames[playoffPhase + 1];
- return (
- <div className="matchup-card" style={{
- maxWidth: '560px', margin: '0 auto 0.9rem',
- borderRadius: '12px', overflow: 'hidden',
- border: `1px solid ${myTeamColor}33`,
- background: '#fff',
- boxShadow: '0 2px 12px rgba(0,0,0,0.07)',
- animation: 'none',
- }}>
- {/* Header */}
- <div style={{
- display: 'flex', alignItems: 'center', justifyContent: 'center',
- gap: '0.5rem', padding: '0.5rem 1rem',
- background: `linear-gradient(90deg, ${myTeamColor}18, ${oppColor}18)`,
- borderBottom: '1px solid #f0f0f0',
- }}>
- <span style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.13em', color: '#888' }}>Your {roundLabel} Matchup</span>
- </div>
- {/* Teams */}
- <div className="h2h-teams" style={{ display: 'flex' }}>
- {/* My team */}
- <div style={{ flex: 1, padding: '0.85rem 1rem 0.85rem 1.1rem' }}>
- <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem' }}>
- <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '28px', height: '28px', objectFit: 'contain' }} />
- <div>
- <div style={{ fontSize: '0.76rem', fontWeight: '900', color: myTeamColor }}>{TEAM_NAMES[myAbbr]}</div>
- <div style={{ fontSize: '0.58rem', color: '#aaa' }}>{myWins}–{myLosses}</div>
- </div>
- </div>
- {myTop3.map((p, i) => {
- const s = myTs.get(p.Name) || simStats(p, i === 0 ? 'star' : 'starter');
- const hsUrl = getHeadshotUrl(p.Name);
- return (
- <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 0', borderTop: '1px solid #f2f2f2' }}>
-   <div style={{ width: '26px', height: '26px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${myTeamColor}18`, border: `2px solid ${i === 0 ? myTeamColor : '#eee'}` }}>
-     {hsUrl ? <img src={hsUrl} alt={p.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.0) translateY(2px)' }} onError={e => { e.currentTarget.style.display='none'; }} />
-     : <div style={{ width:'100%',height:'100%',display:'flex',alignItems:'center',justifyContent:'center' }}><span style={{ fontSize:'0.55rem',color:myTeamColor,fontWeight:'800' }}>{p.Name?.[0]}</span></div>}
-   </div>
-   <span style={{ flex: 1, fontSize: '0.72rem', fontWeight: i === 0 ? '800' : '500', color: '#111' }}>{p.Name}</span>
-   <span style={{ fontSize: '0.64rem', color: '#999' }}>{s?.pts}/{s?.reb}/{s?.ast}</span>
- </div>
- );
- })}
- </div>
- {/* Win probability — center column, visually separated by bg */}
- <div className="h2h-center" style={{ width: '80px', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.5rem 0.4rem', gap: '0.35rem', background: '#f9f9f9', borderLeft: '1px solid #ececec', borderRight: '1px solid #ececec' }}>
- <div style={{ fontSize: '0.44rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#bbb', textAlign: 'center' }}>Win prob</div>
- <div style={{ width: '100%', height: '7px', borderRadius: '4px', overflow: 'hidden', background: `${oppColor}28` }}>
- <div style={{ width: `${myWinPct}%`, height: '100%', background: myTeamColor, borderRadius: '4px', transition: 'width 0.6s ease' }} />
- </div>
- <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
- <span style={{ fontSize: '0.62rem', fontWeight: '900', color: myTeamColor }}>{myWinPct}%</span>
- <span style={{ fontSize: '0.62rem', fontWeight: '900', color: oppColor }}>{100 - myWinPct}%</span>
- </div>
- </div>
- {/* Opponent */}
- <div style={{ flex: 1, padding: '0.85rem 1.1rem 0.85rem 1rem' }}>
- <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem', flexDirection: 'row-reverse' }}>
- <img src={teamLogo(h2hOpponent)} alt={h2hOpponent} style={{ width: '28px', height: '28px', objectFit: 'contain' }} />
- <div style={{ textAlign: 'right' }}>
- <div style={{ fontSize: '0.76rem', fontWeight: '900', color: oppColor }}>{TEAM_NAMES[h2hOpponent]}</div>
- <div style={{ fontSize: '0.58rem', color: '#aaa' }}>{projections.find(t=>t.abbr===h2hOpponent)?.wins}–{82-(projections.find(t=>t.abbr===h2hOpponent)?.wins||0)}</div>
- </div>
- </div>
- {oppTop3.map((p, i) => {
- const s = oppTs.get(p.Name) || simStats(p, i === 0 ? 'star' : 'starter');
- const hsUrl = getHeadshotUrl(p.Name);
- return (
- <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 0', borderTop: '1px solid #f2f2f2', flexDirection: 'row-reverse' }}>
-   <div style={{ width: '26px', height: '26px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${oppColor}18`, border: `2px solid ${i === 0 ? oppColor : '#eee'}` }}>
-     {hsUrl ? <img src={hsUrl} alt={p.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.0) translateY(2px)' }} onError={e => { e.currentTarget.style.display='none'; }} />
-     : <div style={{ width:'100%',height:'100%',display:'flex',alignItems:'center',justifyContent:'center' }}><span style={{ fontSize:'0.55rem',color:oppColor,fontWeight:'800' }}>{p.Name?.[0]}</span></div>}
-   </div>
-   <span style={{ flex: 1, fontSize: '0.72rem', fontWeight: i === 0 ? '800' : '500', color: '#111', textAlign: 'right' }}>{p.Name}</span>
-   <span style={{ fontSize: '0.64rem', color: '#999' }}>{s?.pts}/{s?.reb}/{s?.ast}</span>
- </div>
- );
- })}
- </div>
- </div>
- </div>
- );
- })()}
+ {/* Head-to-head matchup preview — top of view on mobile only.
+     Desktop tucks it into the bracket's empty center (see below). */}
+ {isMobile && matchupCardEl}
 
  {/* Conference + round labels (desktop fan only) */}
  {!isMobile && (() => {
@@ -3670,7 +3678,13 @@ export default function Home() {
 
  {/* Full desktop fan bracket — horizontal, scores reveal per phase */}
  {!isMobile && (
- <div className="bracket-scroll"><div style={{ minWidth: 'max-content', margin: '0 auto' }}><div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', justifyContent: 'center' }}>
+ <div className="bracket-scroll"><div style={{ minWidth: 'max-content', margin: '0 auto', position: 'relative' }}>
+ {/* Matchup preview, shrunk into the bracket's empty center-top space —
+     mirrors where the champion card lands below the Finals. */}
+ {matchupCardEl && (
+ <div style={{ position: 'absolute', top: '4px', left: '50%', transform: 'translateX(-50%) scale(0.74)', transformOrigin: 'top center', width: '470px', zIndex: 3 }}>{matchupCardEl}</div>
+ )}
+ <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', justifyContent: 'center' }}>
 
  {/* West R1 */}
  <BCol width={124} cards={wR1d.map((s, i) => (
