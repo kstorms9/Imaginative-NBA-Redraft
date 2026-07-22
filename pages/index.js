@@ -2840,7 +2840,6 @@ export default function Home() {
  border: '1px solid #ddd',
  boxShadow: `0 8px 28px ${myTeamColor}44`,
  }}>
- <div style={{ position: 'absolute', bottom: 80, right: -4, fontSize: '6rem', fontWeight: '900', color: myTeamColor, opacity: 0.07, userSelect: 'none', lineHeight: 1 }}>{star?.Overall}</div>
  <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
  {starUrl ? (
  <img src={starUrl} alt={star?.Name}
@@ -3213,9 +3212,6 @@ export default function Home() {
  border: '1px solid #ddd',
  boxShadow: `0 8px 28px ${mvpColor}44`,
  }}>
- {/* OVR watermark */}
- <div style={{ position: 'absolute', bottom: 100, right: -4, fontSize: '6rem', fontWeight: '900', color: mvpColor, opacity: 0.07, userSelect: 'none', lineHeight: 1 }}>{leagueMvp.Overall}</div>
-
  {/* Photo */}
  <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
  {mvpUrl ? (
