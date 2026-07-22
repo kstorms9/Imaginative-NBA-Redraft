@@ -935,6 +935,9 @@ export default function Home() {
  const [seasonHistory, setSeasonHistory] = useState([]);
  const [showHistory, setShowHistory] = useState(false);
  const [historySaved, setHistorySaved] = useState(false);
+ // Viewport flag so the playoff bracket can swap to a vertical mobile layout
+ // instead of a horizontally-scrolling fan. Matches the 700px CSS breakpoint.
+ const [isMobile, setIsMobile] = useState(false);
  const [customHeadshots, setCustomHeadshots] = useState(() => {
    try { return JSON.parse(localStorage.getItem('my5_custom_headshots') || '{}'); } catch { return {}; }
  });
@@ -1207,6 +1210,15 @@ export default function Home() {
 
  // Load CSV on mount
  useEffect(() => { loadPlayers(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // Track viewport width for the responsive playoff bracket
+ useEffect(() => {
+   const mq = window.matchMedia('(max-width: 700px)');
+   const update = () => setIsMobile(mq.matches);
+   update();
+   mq.addEventListener('change', update);
+   return () => mq.removeEventListener('change', update);
+ }, []);
 
  // Filter player pool
  useEffect(() => {
@@ -2899,7 +2911,7 @@ export default function Home() {
  }}>{LINEUP_LABELS[i]}</span>
  {p ? (
  <>
- <span style={{ flex: 1, fontSize: '0.85rem', fontWeight: isStar ? '800' : '500', color: isStar ? '#fff' : '#111' }}>{p.Name}</span>
+ <span style={{ flex: 1, fontSize: '0.85rem', fontWeight: isStar ? '800' : '500', color: '#111' }}>{p.Name}</span>
  {isStar && <span style={{ fontSize: '0.52rem', background: myTeamColor, color: '#fff', padding: '1px 6px', borderRadius: '3px', fontWeight: '800', flexShrink: 0 }}>STAR</span>}
  {s && (
    <div style={{ display: 'flex', gap: '6px', flexShrink: 0, marginLeft: '6px' }}>
@@ -3398,6 +3410,49 @@ export default function Home() {
  const wR1d = [wR1[0], wR1[3], wR1[1], wR1[2]];
  // eR2[0] = top semi (1/8 winner v 4/5 winner), eR2[1] = bot semi
 
+ // Champion + Finals-MVP card, computed once so both the desktop (fan) and
+ // mobile (vertical) bracket layouts can place it without duplicating markup.
+ const championCard = (playoffPhase >= 4 && mvp) ? (() => {
+   const mvpUrl = getHeadshotUrl(mvp.Name);
+   const champR = getRoster(champion).filter(Boolean);
+   const champStar = [...champR].sort((a, b) => b.Overall - a.Overall)[0];
+   const mvpS = teamSimStats(champR, (pl) => pl === champStar ? 'star' : 'starter', 'finals').get(mvp.Name) || simStats(mvp, 'star', 'finals');
+   const prevTitles = TEAM_TITLES[champion] || 0;
+   const total = prevTitles + 1;
+   const suffix = total === 1 ? 'st' : total === 2 ? 'nd' : total === 3 ? 'rd' : 'th';
+   return (
+     <div style={{ width: '240px', borderRadius: '12px', overflow: 'hidden', background: '#fff', border: `1px solid ${champColor}33`, borderTop: `3px solid ${champColor}`, boxShadow: `0 6px 20px ${champColor}44`, display: 'flex', flexDirection: 'column', animation: 'none' }}>
+       {/* Top: team */}
+       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '0.75rem 1rem' }}>
+         <img src={teamLogo(champion)} style={{ width: '40px', height: '40px', objectFit: 'contain' }} />
+         <div>
+           <div style={{ fontSize: '0.42rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.14em', color: champColor, marginBottom: '2px' }}>2026-27 NBA Champions</div>
+           <div style={{ fontSize: '0.9rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{TEAM_NAMES[champion]}</div>
+           <div style={{ fontSize: '0.42rem', fontWeight: '700', color: '#999', textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: '3px' }}>{total}{suffix} NBA Title</div>
+         </div>
+       </div>
+       {/* Divider */}
+       <div style={{ height: '1px', background: `${champColor}22` }} />
+       {/* Bottom: FMVP with headshot */}
+       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '0.75rem 1rem' }}>
+         <img src={mvpUrl} onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = teamLogo(champion); e.currentTarget.style.objectFit = 'contain'; e.currentTarget.style.padding = '7px'; e.currentTarget.style.background = '#f5f5f5'; }} style={{ width: '48px', height: '48px', objectFit: 'cover', objectPosition: 'top center', borderRadius: '50%', border: `2px solid ${champColor}44` }} />
+         <div>
+           <div style={{ fontSize: '0.42rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.14em', color: champColor, marginBottom: '2px' }}>Finals MVP</div>
+           <div style={{ fontSize: '0.88rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{mvp.Name}</div>
+           {mvpS && <div style={{ display: 'flex', gap: '0.6rem', marginTop: '4px', justifyContent: 'center' }}>
+             {[['PTS', mvpS.pts], ['REB', mvpS.reb], ['AST', mvpS.ast]].map(([lbl, val]) => (
+               <div key={lbl} style={{ textAlign: 'center' }}>
+                 <div style={{ fontSize: '0.75rem', fontWeight: '900', color: champColor, lineHeight: 1 }}>{val}</div>
+                 <div style={{ fontSize: '0.36rem', color: '#bbb', fontWeight: '700', letterSpacing: '0.04em' }}>{lbl}</div>
+               </div>
+             ))}
+           </div>}
+         </div>
+       </div>
+     </div>
+   );
+ })() : null;
+
  return (
  <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1060px', margin: '0 auto', background: '#f7f7f9', minHeight: '100vh', borderRadius: '0' }}>
 
@@ -3590,8 +3645,8 @@ export default function Home() {
  );
  })()}
 
- {/* Conference + round labels */}
- {(() => {
+ {/* Conference + round labels (desktop fan only) */}
+ {!isMobile && (() => {
  const colW = 124, finW = 150, gap = 6;
  const sideW = colW * 3 + gap * 2;
  const totalW = sideW * 2 + finW + gap * 2;
@@ -3613,7 +3668,8 @@ export default function Home() {
  );
  })()}
 
- {/* Full bracket — always visible, scores reveal per phase */}
+ {/* Full desktop fan bracket — horizontal, scores reveal per phase */}
+ {!isMobile && (
  <div className="bracket-scroll"><div style={{ minWidth: 'max-content', margin: '0 auto' }}><div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', justifyContent: 'center' }}>
 
  {/* West R1 */}
@@ -3687,55 +3743,58 @@ export default function Home() {
  ))} />
  </div>
 
- {/* FMVP card — inside the bracket's centered scroll context so it tracks the
-     bracket on resize instead of drifting against a page-centered baseline.
-     Gated on the finals being done (not the old champ-modal-dismissed flag,
-     which was set on a 400ms timer and added a delay). */}
- {playoffPhase >= 4 && mvp && (() => {
-   const mvpUrl = getHeadshotUrl(mvp.Name);
-   // Usage-scaled over the champion's roster (finals context)
-   const champR = getRoster(champion).filter(Boolean);
-   const champStar = [...champR].sort((a, b) => b.Overall - a.Overall)[0];
-   const mvpS = teamSimStats(champR, (pl) => pl === champStar ? 'star' : 'starter', 'finals').get(mvp.Name) || simStats(mvp, 'star', 'finals');
-   const prevTitles = TEAM_TITLES[champion] || 0;
-   const total = prevTitles + 1;
-   const suffix = total === 1 ? 'st' : total === 2 ? 'nd' : total === 3 ? 'rd' : 'th';
-   const cardStyle = { width: '300px', height: '110px', borderRadius: '12px', overflow: 'hidden', background: '#fff', border: `1px solid ${champColor}33`, borderTop: `3px solid ${champColor}`, boxShadow: `0 6px 20px ${champColor}44`, display: 'flex', position: 'relative', animation: 'none' };
+ {/* Champion + FMVP — pulled up into the finals column's empty space */}
+ {championCard && (
+   <div style={{ display: 'flex', justifyContent: 'center', marginTop: '-8rem' }}>{championCard}</div>
+ )}
+ </div></div>
+ )}
+
+ {/* Vertical mobile bracket — hourglass: the West funnels down into the
+     Finals, the East funnels back up. Cards wrap two-per-row instead of
+     forcing a wide horizontal scroll. */}
+ {isMobile && (() => {
+   const confHeader = (name) => (
+     <div style={{ fontSize: '0.62rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.14em', color: '#555', textAlign: 'center', margin: '0.4rem 0 0.5rem' }}>{name}</div>
+   );
+   const RoundGroup = ({ label, gold, children }) => (
+     <div style={{ marginBottom: '0.7rem' }}>
+       <div style={{ fontSize: '0.5rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: gold ? '#b8860b' : '#999', textAlign: 'center', marginBottom: '6px' }}>{label}</div>
+       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 8px', justifyContent: 'center' }}>{children}</div>
+     </div>
+   );
+   // s=series, seedMap for that conference, revealPhase gates the abbr (null=always),
+   // scorePhase gates the win totals. Mirrors the desktop reveal cadence.
+   const mc = (key, s, seedMap, revealPhase, scorePhase, finals = false) => (
+     <MatchCard key={key}
+       homeAbbr={revealPhase != null ? show(s.home, revealPhase) : s.home}
+       awayAbbr={revealPhase != null ? show(s.away, revealPhase) : s.away}
+       homeSeed={finals ? seedOf(s.home) : seedMap[s.home]}
+       awaySeed={finals ? seedOf(s.away) : seedMap[s.away]}
+       series={s} scoreVisible={playoffPhase >= scorePhase} isFinals={finals}
+       myAbbr={myAbbr} myTeamColor={myTeamColor} oppAbbrs={opponentAbbrSet}
+     />
+   );
    return (
-     <div style={{ display: 'flex', justifyContent: 'center', marginTop: '-8rem' }}>
-       <div style={{ width: '240px', borderRadius: '12px', overflow: 'hidden', background: '#fff', border: `1px solid ${champColor}33`, borderTop: `3px solid ${champColor}`, boxShadow: `0 6px 20px ${champColor}44`, display: 'flex', flexDirection: 'column', animation: 'none' }}>
-         {/* Top: team */}
-         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '0.75rem 1rem' }}>
-           <img src={teamLogo(champion)} style={{ width: '40px', height: '40px', objectFit: 'contain' }} />
-           <div>
-             <div style={{ fontSize: '0.42rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.14em', color: champColor, marginBottom: '2px' }}>2026-27 NBA Champions</div>
-             <div style={{ fontSize: '0.9rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{TEAM_NAMES[champion]}</div>
-             <div style={{ fontSize: '0.42rem', fontWeight: '700', color: '#999', textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: '3px' }}>{total}{suffix} NBA Title</div>
-           </div>
-         </div>
-         {/* Divider */}
-         <div style={{ height: '1px', background: `${champColor}22` }} />
-         {/* Bottom: FMVP with headshot */}
-         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '6px', padding: '0.75rem 1rem' }}>
-           <img src={mvpUrl} onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = teamLogo(champion); e.currentTarget.style.objectFit = 'contain'; e.currentTarget.style.padding = '7px'; e.currentTarget.style.background = '#f5f5f5'; }} style={{ width: '48px', height: '48px', objectFit: 'cover', objectPosition: 'top center', borderRadius: '50%', border: `2px solid ${champColor}44` }} />
-           <div>
-             <div style={{ fontSize: '0.42rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.14em', color: champColor, marginBottom: '2px' }}>Finals MVP</div>
-             <div style={{ fontSize: '0.88rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{mvp.Name}</div>
-             {mvpS && <div style={{ display: 'flex', gap: '0.6rem', marginTop: '4px', justifyContent: 'center' }}>
-               {[['PTS', mvpS.pts], ['REB', mvpS.reb], ['AST', mvpS.ast]].map(([lbl, val]) => (
-                 <div key={lbl} style={{ textAlign: 'center' }}>
-                   <div style={{ fontSize: '0.75rem', fontWeight: '900', color: champColor, lineHeight: 1 }}>{val}</div>
-                   <div style={{ fontSize: '0.36rem', color: '#bbb', fontWeight: '700', letterSpacing: '0.04em' }}>{lbl}</div>
-                 </div>
-               ))}
-             </div>}
-           </div>
-         </div>
+     <div style={{ maxWidth: '340px', margin: '0 auto' }}>
+       {confHeader('Western Conference')}
+       <RoundGroup label="First Round">{wR1d.map((s, i) => mc(i, s, wSeedOf, null, 1))}</RoundGroup>
+       <RoundGroup label="Conf Semis">{[wR2[0], wR2[1]].map((s, i) => mc(i, s, wSeedOf, 1, 2))}</RoundGroup>
+       <RoundGroup label="Conf Finals">{mc('wcf', wCF, wSeedOf, 2, 3)}</RoundGroup>
+
+       {/* Centerpiece: Finals + champion */}
+       <div style={{ background: '#fbfbfd', border: '1px solid #ececf2', borderRadius: '10px', padding: '0.7rem 0.5rem', margin: '0.4rem 0' }}>
+         <RoundGroup label="NBA Finals" gold>{mc('finals', finals, null, 3, 4, true)}</RoundGroup>
+         {championCard && <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.6rem' }}>{championCard}</div>}
        </div>
+
+       {confHeader('Eastern Conference')}
+       <RoundGroup label="Conf Finals">{mc('ecf', eCF, eSeedOf, 2, 3)}</RoundGroup>
+       <RoundGroup label="Conf Semis">{[eR2[0], eR2[1]].map((s, i) => mc(i, s, eSeedOf, 1, 2))}</RoundGroup>
+       <RoundGroup label="First Round">{eR1d.map((s, i) => mc(i, s, eSeedOf, null, 1))}</RoundGroup>
      </div>
    );
  })()}
- </div></div>
 
  {/* Elimination toast overlay — centered, dismissible */}
  {elimVisible && !elimToastDismissed && (() => {
