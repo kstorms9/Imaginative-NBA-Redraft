@@ -2835,20 +2835,20 @@ export default function Home() {
  <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', border: '1px solid #ddd', padding: '0.45rem 0.75rem', marginBottom: '6px', borderRadius: '7px 7px 0 0' }}>Star Player</div>
  <div style={{
  borderRadius: '0 0 12px 12px', overflow: 'hidden', height: '300px',
- background: `linear-gradient(175deg, ${myTeamColor}dd 0%, ${myTeamColor}88 40%, #0d0d0d 100%)`,
+ background: '#fff',
  position: 'relative', display: 'flex', flexDirection: 'column',
  border: '1px solid #ddd',
  boxShadow: `0 8px 28px ${myTeamColor}44`,
  }}>
- <div style={{ position: 'absolute', bottom: 80, right: -4, fontSize: '6rem', fontWeight: '900', color: '#fff', opacity: 0.05, userSelect: 'none', lineHeight: 1 }}>{star?.Overall}</div>
+ <div style={{ position: 'absolute', bottom: 80, right: -4, fontSize: '6rem', fontWeight: '900', color: myTeamColor, opacity: 0.07, userSelect: 'none', lineHeight: 1 }}>{star?.Overall}</div>
  <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
  {starUrl ? (
  <img src={starUrl} alt={star?.Name}
  style={{ position: 'absolute', bottom: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', filter: 'contrast(1.1) saturate(1.4) brightness(1.1) drop-shadow(0 8px 16px rgba(0,0,0,0.5))' }}
- onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = teamLogo(myAbbr); e.currentTarget.style.objectFit = 'contain'; e.currentTarget.style.opacity = '0.25'; e.currentTarget.style.padding = '3.5rem'; e.currentTarget.style.filter = 'none'; }} />
+ onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = teamLogo(myAbbr); e.currentTarget.style.objectFit = 'contain'; e.currentTarget.style.opacity = '1'; e.currentTarget.style.padding = '3rem'; e.currentTarget.style.filter = 'none'; }} />
  ) : (
- <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.2 }}>
- <img src={teamLogo(myAbbr)} alt="" style={{ width: '70px', objectFit: 'contain' }} />
+ <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+ <img src={teamLogo(myAbbr)} alt="" style={{ width: '120px', objectFit: 'contain' }} />
  </div>
  )}
  </div>
@@ -3208,23 +3208,23 @@ export default function Home() {
  <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.12em', color: '#555', background: '#f0f0f0', border: '1px solid #ddd', padding: '0.45rem 0.75rem', marginBottom: '6px', borderRadius: '7px 7px 0 0' }}>League MVP</div>
  <div style={{
  borderRadius: '0 0 12px 12px', overflow: 'hidden', height: '300px',
- background: `linear-gradient(175deg, ${mvpColor}dd 0%, ${mvpColor}88 40%, #0d0d0d 100%)`,
+ background: '#fff',
  position: 'relative', display: 'flex', flexDirection: 'column',
  border: '1px solid #ddd',
  boxShadow: `0 8px 28px ${mvpColor}44`,
  }}>
  {/* OVR watermark */}
- <div style={{ position: 'absolute', bottom: 100, right: -4, fontSize: '6rem', fontWeight: '900', color: '#fff', opacity: 0.05, userSelect: 'none', lineHeight: 1 }}>{leagueMvp.Overall}</div>
+ <div style={{ position: 'absolute', bottom: 100, right: -4, fontSize: '6rem', fontWeight: '900', color: mvpColor, opacity: 0.07, userSelect: 'none', lineHeight: 1 }}>{leagueMvp.Overall}</div>
 
  {/* Photo */}
  <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
  {mvpUrl ? (
  <img src={mvpUrl} alt={leagueMvp.Name}
  style={{ position: 'absolute', bottom: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', filter: 'contrast(1.1) saturate(1.4) brightness(1.1) drop-shadow(0 8px 16px rgba(0,0,0,0.5))' }}
- onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = teamLogo(mvpTeam?.abbr); e.currentTarget.style.objectFit = 'contain'; e.currentTarget.style.opacity = '0.25'; e.currentTarget.style.padding = '3.5rem'; e.currentTarget.style.filter = 'none'; }} />
+ onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = teamLogo(mvpTeam?.abbr); e.currentTarget.style.objectFit = 'contain'; e.currentTarget.style.opacity = '1'; e.currentTarget.style.padding = '3rem'; e.currentTarget.style.filter = 'none'; }} />
  ) : (
- <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', opacity: 0.2 }}>
- <img src={teamLogo(mvpTeam?.abbr)} alt="" style={{ width: '70px', objectFit: 'contain' }} />
+ <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+ <img src={teamLogo(mvpTeam?.abbr)} alt="" style={{ width: '120px', objectFit: 'contain' }} />
  </div>
  )}
  {/* team logo in the photo's top-right corner (never collides with the name) */}
