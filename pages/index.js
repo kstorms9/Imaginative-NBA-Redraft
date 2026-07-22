@@ -2307,7 +2307,7 @@ export default function Home() {
  {/* Team name */}
  <div>
  <div style={{ fontSize: '0.65rem', fontWeight: '800', letterSpacing: '0.18em', textTransform: 'uppercase', color: color, marginBottom: '0.35rem' }}>You selected</div>
- <div style={{ fontSize: '2rem', fontWeight: '900', color: '#fff', lineHeight: 1.1 }}>{TEAM_NAMES[abbr]}</div>
+ <div style={{ fontSize: '2rem', fontWeight: '900', color: '#111', lineHeight: 1.1 }}>{TEAM_NAMES[abbr]}</div>
  </div>
  {/* Draft slot pill */}
  <div style={{ display: 'inline-flex', gap: '1.5rem', background: '#f5f5f5', borderRadius: '12px', padding: '0.6rem 1.4rem' }}>
