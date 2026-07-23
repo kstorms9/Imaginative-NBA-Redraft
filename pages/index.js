@@ -905,7 +905,6 @@ export default function Home() {
 
  const [draftTurn, setDraftTurn] = useState(1);
  const [pickingPhase, setPickingPhase] = useState(false); // true = pick screen, false = draft board
- const [showSimConfirm, setShowSimConfirm] = useState(false);
  // Out-of-position placement confirm: { label, playerName, onConfirm } or null
  const [posConfirm, setPosConfirm] = useState(null);
  const [sharePreviewUrl, setSharePreviewUrl] = useState(null);
@@ -974,6 +973,7 @@ export default function Home() {
  const [timeLeft, setTimeLeft] = useState(30);
  const TIMER_SECONDS = 30;
  const [draftCountdown, setDraftCountdown] = useState(null); // 5s pre-draft countdown (multiplayer)
+ const [draftPaused, setDraftPaused] = useState(false); // solo: pause the AI draft loop
 
  const draftBoardRef = useRef(null);
  const userCardRef = useRef(null);
@@ -1071,7 +1071,7 @@ export default function Home() {
    setLobbyCode(null); setLobbyPlayerId(null); setLobbyData(null);
    setLobbyScreen(null); setLobbyError('');
    // Reset all in-game state so the user returns to a clean home screen
-   setUserTeamIndex(null); setDraftReady(false); setDraftCountdown(null); setTimerEnabled(false);
+   setUserTeamIndex(null); setDraftReady(false); setDraftCountdown(null); setTimerEnabled(false); setDraftPaused(false);
    setShowSummary(false); setShowStandings(false); setShowPlayoffs(false);
    setProjections([]); setPlayoffData(null); setPlayoffPhase(0);
    setChampModalOpen(false); setChampModalDismissed(false); setElimToastDismissed(false);
@@ -1250,6 +1250,7 @@ export default function Home() {
  useEffect(() => {
  if (gameMode === 'multiplayer') return;
  if (draftCountdown !== null) return; // hold until the pre-draft countdown finishes
+ if (draftPaused) return; // held while the user has the draft paused
  if (!draftReady || !draftOrder.length || currentPick >= draftOrder.length) return;
 
  const teamIndex = draftOrder[currentPick];
@@ -1279,7 +1280,7 @@ export default function Home() {
  }, 150);
 
  return () => clearTimeout(timer);
- }, [draftReady, draftTurn, currentPick, players, draftOrder, aiTeams, userTeamIndex, aiTendencies, draftCountdown]);
+ }, [draftReady, draftTurn, currentPick, players, draftOrder, aiTeams, userTeamIndex, aiTendencies, draftCountdown, draftPaused]);
 
  // Load season history + username from localStorage after mount (SSR safe)
  useEffect(() => {
@@ -1353,7 +1354,7 @@ export default function Home() {
  // timeLeft state) avoids the stale-state race that made the next turn auto-pick
  // instantly after a timeout. Every turn always gets the full clock.
  useEffect(() => {
- if (!timerEnabled || draftTurn !== 0 || draftFinished || draftCountdown !== null) return;
+ if (!timerEnabled || draftTurn !== 0 || draftFinished || draftCountdown !== null || draftPaused) return;
  setTimeLeft(TIMER_SECONDS);
  let remaining = TIMER_SECONDS;
  const id = setInterval(() => {
@@ -1387,7 +1388,7 @@ export default function Home() {
  }
  }, 1000);
  return () => clearInterval(id);
- }, [draftTurn, draftCountdown, timerEnabled, draftFinished]); // eslint-disable-line react-hooks/exhaustive-deps
+ }, [draftTurn, draftCountdown, timerEnabled, draftFinished, draftPaused]); // eslint-disable-line react-hooks/exhaustive-deps
 
  // My team context — derived once per render, shared across all post-draft panels
  const myAbbr = userTeamIndex !== null ? teamAbbreviations[userTeamIndex] : null;
@@ -1845,36 +1846,6 @@ export default function Home() {
        </button>
      </div>
    </div>
- )}
- {/* Sim Draft confirmation modal */}
- {showSimConfirm && (
- <div style={{
-   position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000,
-   background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center',
- }} onClick={() => setShowSimConfirm(false)}>
-   <div onClick={e => e.stopPropagation()} style={{
-     background: '#fff', borderRadius: '14px', padding: '1.8rem 2rem',
-     maxWidth: '340px', width: '90%', boxShadow: '0 12px 40px rgba(0,0,0,0.22)',
-     display: 'flex', flexDirection: 'column', gap: '1rem',
-   }}>
-     <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#111' }}>Sim Entire Draft?</div>
-     <div style={{ fontSize: '0.82rem', color: '#555', lineHeight: 1.6 }}>
-       This will <strong>auto-pick every remaining slot</strong> for you and all other teams instantly — you won't get to choose your players manually.
-     </div>
-     <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
-       <button onClick={() => setShowSimConfirm(false)} style={{
-         fontSize: '0.78rem', fontWeight: '700', padding: '7px 18px', borderRadius: '8px',
-         border: '1px solid #ddd', background: '#f5f5f5', cursor: 'pointer', color: '#555',
-       }}>Cancel</button>
-       <button onClick={() => { setShowSimConfirm(false); simEntireDraft(); }} style={{
-         fontSize: '0.78rem', fontWeight: '800', padding: '7px 18px', borderRadius: '8px',
-         border: 'none', cursor: 'pointer',
-         background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
-         color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
-       }}>Yes, Sim It</button>
-     </div>
-   </div>
- </div>
  )}
 
  {/* Out-of-position placement confirmation — off-position is allowed, just double-check */}
@@ -2637,9 +2608,17 @@ export default function Home() {
  {timeLeft}s
  </span>
  )}
- <div style={{ marginLeft: 'auto' }}>
+ <div style={{ marginLeft: 'auto', display: 'flex', gap: '0.5rem' }}>
+   {gameMode !== 'multiplayer' && draftCountdown === null && (
+   <button onClick={() => setDraftPaused(p => !p)} style={{
+     fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
+     padding: '4px 13px', borderRadius: '20px', border: '1px solid #ddd', cursor: 'pointer',
+     background: '#f0f0f0', color: '#555',
+     boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+   }}>{draftPaused ? 'Resume Draft' : 'Pause Draft'}</button>
+   )}
    {(gameMode !== 'multiplayer' || lobbyPlayerId === lobbyData?.host) && draftCountdown === null && (
-   <button onClick={() => setShowSimConfirm(true)} style={{
+   <button onClick={simEntireDraft} style={{
      fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
      padding: '4px 13px', borderRadius: '20px', border: '1px solid #ddd', cursor: 'pointer',
      background: '#f0f0f0', color: '#555',
