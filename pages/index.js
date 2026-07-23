@@ -1092,13 +1092,14 @@ export default function Home() {
    const unsub = onValue(lobbyRef, (snap) => {
      if (snap.exists()) {
        const data = snap.val();
-       // Host left — send guests to solo team selection
+       // Lobby disbanded (host left, or host clicked Back) — return everyone to
+       // the Solo/Multiplayer mode picker, not solo team selection.
        if (data.status === 'disbanded') {
          setLobbyCode(null); setLobbyPlayerId(null); setLobbyData(null);
          setLobbyScreen(null); setLobbyError('');
          setUserTeamIndex(null); setDraftOrder([]); setBaseDraftOrder([]);
          setCurrentPick(0); setDraftReady(false); setProjections([]);
-         setGameMode('solo');
+         setGameMode(null);
          return;
        }
        setLobbyData(data);
