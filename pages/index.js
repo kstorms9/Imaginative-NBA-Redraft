@@ -2192,23 +2192,17 @@ export default function Home() {
    position: 'relative', overflow: 'hidden', boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
  }}>
    <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
-   {/* Left: MY 5 */}
-   <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0 }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
+   {/* Left: MY 5 — click to return to the mode picker */}
+   <button onClick={() => { setGameMode(null); setLobbyScreen(null); setLobbyError(''); }} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
    {/* Middle: eyebrow + title */}
    <div style={{ flex: 1, minWidth: 0 }}>
      <div className="sel-sub" style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Snake Draft · Full Season</div>
      <div className="sel-title" style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Pick Your Team</div>
    </div>
-   {/* Right: mode toggle + username */}
-   <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
-     <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.3)', borderRadius: '20px', padding: '2px', gap: '2px' }}>
-       <button onClick={() => setGameMode('solo')} style={{ fontSize: '0.62rem', fontWeight: '800', color: gameMode === 'solo' ? '#111' : 'rgba(255,255,255,0.6)', background: gameMode === 'solo' ? '#fff' : 'none', border: 'none', cursor: 'pointer', borderRadius: '16px', padding: '4px 12px', transition: 'all 0.2s' }}>Solo</button>
-       <button onClick={() => { setGameMode('multiplayer'); setLobbyScreen('home'); setLobbyJoinInput(''); setLobbyError(''); }} style={{ fontSize: '0.62rem', fontWeight: '800', color: gameMode === 'multiplayer' ? '#111' : 'rgba(255,255,255,0.6)', background: gameMode === 'multiplayer' ? '#fff' : 'none', border: 'none', cursor: 'pointer', borderRadius: '16px', padding: '4px 12px', transition: 'all 0.2s' }}>Multi</button>
-     </div>
-     {username && (
-       <button onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
-     )}
-   </div>
+   {/* Right: username */}
+   {username && (
+     <button onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ flexShrink: 0, fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
+   )}
  </div>
  <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem' }}>
  {teamAbbreviations.map((abbr, index) => {
