@@ -1842,30 +1842,32 @@ export default function Home() {
    <div onClick={() => setShowTitlesModal(false)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: '2.2rem 2rem', maxWidth: '380px', width: '100%', maxHeight: '82vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center', position: 'relative' }}>
        <button onClick={() => setShowTitlesModal(false)} style={{ position: 'absolute', top: '1.1rem', right: '1.2rem', fontSize: '1.2rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer' }}>×</button>
-       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '1.2rem', border: '1px solid #eee' }}>
+       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '1.4rem', border: '1px solid #eee' }}>
          <span style={{ fontSize: '0.9rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span>
        </div>
-       <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#111', marginBottom: '0.3rem', letterSpacing: '-0.01em' }}>Trophy Case</div>
-       <div style={{ fontSize: '0.72rem', color: '#999', marginBottom: '1.4rem', fontWeight: '600' }}>{seasonHistory.length} {seasonHistory.length === 1 ? 'Title' : 'Titles'}</div>
-       {seasonHistory.length === 0 ? (
-         <div style={{ padding: '0.5rem 0.5rem 1rem', fontSize: '0.78rem', color: '#999', fontWeight: '600', lineHeight: 1.5 }}>No titles yet — win the Finals and it lands here.</div>
-       ) : (
-         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', textAlign: 'left' }}>
-           {seasonHistory.map((run) => {
-             const rc = TEAM_COLORS[run.teamAbbr] || '#c8a84b';
-             return (
-               <div key={run.id} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: '#fff', border: '1px solid #efefef', borderRadius: '10px', borderLeft: `3px solid ${rc}`, padding: '0.7rem 0.85rem', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
-                 <img src={teamLogo(run.teamAbbr)} alt={run.teamAbbr} style={{ width: '36px', height: '36px', objectFit: 'contain', flexShrink: 0 }} />
-                 <div style={{ flex: 1, minWidth: 0 }}>
-                   <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{run.teamName}</div>
-                   <div style={{ fontSize: '0.6rem', color: '#888', fontWeight: '600' }}>{run.wins}–{run.losses} · {run.date}</div>
-                   <div style={{ fontSize: '0.62rem', color: rc, fontWeight: '800', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Finals MVP · {run.mvpName || 'Unknown'}</div>
+       {(() => {
+         const titles = seasonHistory.filter(r => r.userWon);
+         if (titles.length === 0) return (
+           <div style={{ padding: '0.5rem 0.5rem 1rem', fontSize: '0.78rem', color: '#999', fontWeight: '600', lineHeight: 1.5 }}>No titles yet — win the Finals and it lands here.</div>
+         );
+         return (
+           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', textAlign: 'left' }}>
+             {titles.map((run) => {
+               const rc = TEAM_COLORS[run.teamAbbr] || '#c8a84b';
+               return (
+                 <div key={run.id} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: '#fff', border: '1px solid #efefef', borderRadius: '10px', borderLeft: `3px solid ${rc}`, padding: '0.7rem 0.85rem', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
+                   <img src={teamLogo(run.teamAbbr)} alt={run.teamAbbr} style={{ width: '36px', height: '36px', objectFit: 'contain', flexShrink: 0 }} />
+                   <div style={{ flex: 1, minWidth: 0 }}>
+                     <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{run.teamName}</div>
+                     <div style={{ fontSize: '0.6rem', color: '#888', fontWeight: '600' }}>{run.wins}–{run.losses} · {run.date}</div>
+                     <div style={{ fontSize: '0.62rem', color: rc, fontWeight: '800', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Finals MVP · {run.mvpName || 'Unknown'}</div>
+                   </div>
                  </div>
-               </div>
-             );
-           })}
-         </div>
-       )}
+               );
+             })}
+           </div>
+         );
+       })()}
      </div>
    </div>
  )}
