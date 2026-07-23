@@ -2345,13 +2345,6 @@ export default function Home() {
  ← Back to Board
  </button>
  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '2px 9px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.65rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
- <span style={{
- fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
- color: '#fff', background: TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222',
- padding: '4px 11px', borderRadius: '20px',
- }}>
- You're on the clock
- </span>
  {timerEnabled && (
  <span style={{
  fontSize: '0.7rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums',
@@ -2582,20 +2575,6 @@ export default function Home() {
  background: '#f0f0f0', color: '#555', boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
  }}>Start Draft</button>
  )
- )}
- {onClock && draftCountdown === null && (
- <span
- onClick={() => setPickingPhase(true)}
- style={{
- fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase',
- letterSpacing: '0.06em', color: '#fff',
- background: TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222',
- padding: '4px 11px', borderRadius: '20px',
- cursor: 'pointer',
- }}
- >
- You're on the clock
- </span>
  )}
  {onClock && timerEnabled && draftCountdown === null && (
  <span style={{
