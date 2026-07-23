@@ -1800,13 +1800,14 @@ export default function Home() {
 
  {/* Name Modal */}
  {showNameModal && (
-   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-     <div style={{ background: '#fff', borderRadius: '20px', padding: '2.2rem 2rem', maxWidth: '340px', width: '90%', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center' }}>
-       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '1.2rem', border: '1px solid #eee' }}>
+   <div onClick={() => { if (username) setShowNameModal(false); }} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+     <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: '2.2rem 2rem', maxWidth: '340px', width: '100%', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center', position: 'relative' }}>
+       {username && <button onClick={() => setShowNameModal(false)} style={{ position: 'absolute', top: '1.1rem', right: '1.2rem', fontSize: '1.2rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer' }}>×</button>}
+       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '1.4rem', border: '1px solid #eee' }}>
          <span style={{ fontSize: '0.9rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span>
        </div>
        <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#111', marginBottom: '0.35rem', letterSpacing: '-0.01em' }}>{username ? 'Edit username' : 'Pick a username'}</div>
-       <div style={{ fontSize: '0.72rem', color: '#999', marginBottom: '1.4rem', fontWeight: '500', lineHeight: 1.5 }}>Your username will be attached to your season history so you can track your runs</div>
+       <div style={{ fontSize: '0.72rem', color: '#999', marginBottom: '1.4rem', fontWeight: '500', lineHeight: 1.5 }}>The name saved with every title you win.</div>
        <input
          autoFocus
          value={nameInput}
