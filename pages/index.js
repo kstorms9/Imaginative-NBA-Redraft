@@ -2308,9 +2308,7 @@ export default function Home() {
  {/* Team-tinted header */}
  <div style={{ background: `linear-gradient(160deg, ${color}1f 0%, ${color}0a 55%, transparent 100%)`, padding: '1.6rem 1.5rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.95rem', borderBottom: '1px solid #f0f0f0' }}>
  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 12px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.9rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
- <div style={{ width: '108px', height: '108px', borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: `0 6px 20px ${color}33`, border: `3px solid ${color}22` }}>
- <img src={teamLogo(abbr)} alt={abbr} style={{ width: '72px', height: '72px', objectFit: 'contain' }} />
- </div>
+ <img src={teamLogo(abbr)} alt={abbr} style={{ width: '92px', height: '92px', objectFit: 'contain', filter: `drop-shadow(0 4px 12px ${color}44)` }} />
  <div style={{ textAlign: 'center' }}>
  <div style={{ fontSize: '0.6rem', fontWeight: '800', letterSpacing: '0.2em', textTransform: 'uppercase', color: color, marginBottom: '0.3rem' }}>You selected</div>
  <div style={{ fontSize: '1.7rem', fontWeight: '900', color: '#111', lineHeight: 1.05 }}>{TEAM_NAMES[abbr]}</div>
@@ -2982,26 +2980,16 @@ export default function Home() {
  const oppName = isOpp ? opponentNameOf(abbr) : null;
  const color = TEAM_COLORS[abbr] || '#888';
  const icon = rankIcon(finish);
- const isExpanded = expandedTeam === abbr;
-
- // Get this team's roster
- const teamIdx = teamAbbreviations.indexOf(abbr);
- const roster = abbr === myAbbr
-   ? myLineup.filter(Boolean)
-   : (aiTeams[teamIdx] || []);
- const slots = buildSlots(roster);
+ const isSelected = expandedTeam === abbr;
 
  return (
- <div style={{ marginBottom: '0', overflow: 'hidden', animationDelay: `${finish * 14}ms`, border: isExpanded ? `1px solid ${color}44` : '1px solid transparent', borderRadius: '5px', transition: 'border-color 0.15s', background: '#fff' }}>
-   {/* Main row — fixed height (box-sizing:border-box so padding never grows it);
-      sized so 15 rows match the MVP card height beside it */}
    <div
-     onClick={() => setExpandedTeam(isExpanded ? null : abbr)}
+     onClick={() => setExpandedTeam(abbr)}
      style={{
        boxSizing: 'border-box', height: '18px',
        display: 'grid', gridTemplateColumns: '20px 16px 18px 1fr 44px 12px',
        alignItems: 'center', gap: '5px', padding: '0 6px', lineHeight: 1,
-       background: isExpanded ? `${color}14` : isMe ? `${color}18` : isOpp ? `${color}0d` : finish % 2 === 0 ? '#f9f9f9' : '#fff',
+       background: isSelected ? `${color}20` : isMe ? `${color}18` : isOpp ? `${color}0d` : finish % 2 === 0 ? '#f9f9f9' : '#fff',
        borderLeft: `3px solid ${color}`,
        cursor: 'pointer',
        userSelect: 'none',
@@ -3017,52 +3005,8 @@ export default function Home() {
      <span style={{ fontSize: '0.68rem', fontWeight: '700', textAlign: 'right', color: '#999' }}>
        {wins}–{82 - wins}
      </span>
-     <span style={{ fontSize: '0.45rem', color: '#bbb', textAlign: 'center', transition: 'transform 0.2s', display: 'inline-block', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>▼</span>
+     <span style={{ fontSize: '0.5rem', color: '#ccc', textAlign: 'center' }}>›</span>
    </div>
-
-   {/* Expanded starting 5 */}
-   {isExpanded && (
-     <div style={{
-       background: `${color}08`,
-       padding: '6px 8px 7px 10px',
-       display: 'flex', flexDirection: 'column', gap: '3px',
-       position: 'relative', overflow: 'hidden',
-     }}>
-       <img src={teamLogo(abbr)} alt={abbr} style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '80px', height: '80px', objectFit: 'contain', opacity: 0.06, pointerEvents: 'none', userSelect: 'none' }} />
-       {(() => {
-         const bestIdx = slots.reduce((bi, p, i) => p && (!slots[bi] || p.Overall > slots[bi].Overall) ? i : bi, 0);
-         const _ts = teamSimStats(slots, (pl) => pl === slots[bestIdx] ? 'star' : 'starter');
-         return slots.map((p, i) => {
-         const s = p ? _ts.get(p.Name) : null;
-         const url = p ? getHeadshotUrl(p.Name) : null;
-         return (
-           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-             <span style={{ fontSize: '0.52rem', fontWeight: '800', color: color, width: '22px', textAlign: 'right', flexShrink: 0 }}>{LINEUP_SLOTS[i]}</span>
-             <div style={{ width: '22px', height: '22px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${color}18`, border: '2px solid #eee' }}>
-               {url ? (
-                 <img src={url} alt={p?.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'scale(1.0) translateY(2px)' }}
-                   onError={e => { e.currentTarget.style.display = 'none'; }} />
-               ) : (
-                 <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                   <span style={{ fontSize: '0.55rem', color: color, fontWeight: '800' }}>{p?.Name?.[0] || '?'}</span>
-                 </div>
-               )}
-             </div>
-             <span style={{ fontSize: '0.68rem', fontWeight: '600', color: '#111', flex: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
-               {p ? p.Name : <span style={{ color: '#ccc' }}>—</span>}
-             </span>
-             {s && (
-               <span style={{ fontSize: '0.58rem', color: '#888', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                 {s.pts}p · {s.reb}r · {s.ast}a
-               </span>
-             )}
-           </div>
-         );
-       });
-       })()}
-     </div>
-   )}
- </div>
  );
  };
 
@@ -3249,6 +3193,49 @@ export default function Home() {
    </div>
  </div>
  </div>
+
+ {/* Team roster modal — opened from a standings row (no inline expand, no layout shift) */}
+ {expandedTeam && (() => {
+   const abbr = expandedTeam;
+   const color = TEAM_COLORS[abbr] || '#888';
+   const proj = projections.find(t => t.abbr === abbr);
+   const teamIdx = teamAbbreviations.indexOf(abbr);
+   const roster = abbr === myAbbr ? myLineup.filter(Boolean) : (aiTeams[teamIdx] || []);
+   const slots = buildSlots(roster);
+   const bestIdx = slots.reduce((bi, p, i) => p && (!slots[bi] || p.Overall > slots[bi].Overall) ? i : bi, 0);
+   const ts = teamSimStats(slots, (pl) => pl === slots[bestIdx] ? 'star' : 'starter');
+   return (
+     <div onClick={() => setExpandedTeam(null)} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+       <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', width: '100%', maxWidth: '380px', maxHeight: '82vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', position: 'relative' }}>
+         <button onClick={() => setExpandedTeam(null)} style={{ position: 'absolute', top: '0.9rem', right: '1.1rem', fontSize: '1.2rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer', zIndex: 1 }}>×</button>
+         <div style={{ background: `linear-gradient(160deg, ${color}22 0%, ${color}0a 60%, transparent 100%)`, padding: '1.4rem 1.5rem', display: 'flex', alignItems: 'center', gap: '0.9rem', borderBottom: '1px solid #f0f0f0' }}>
+           <img src={teamLogo(abbr)} alt={abbr} style={{ width: '46px', height: '46px', objectFit: 'contain', flexShrink: 0 }} />
+           <div style={{ minWidth: 0 }}>
+             <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#111', lineHeight: 1.15 }}>{TEAM_NAMES[abbr]}</div>
+             {proj && <div style={{ fontSize: '0.66rem', color: '#888', fontWeight: '700', marginTop: '2px' }}>{proj.wins}–{82 - proj.wins} · #{proj.finish} overall</div>}
+           </div>
+         </div>
+         <div style={{ padding: '0.9rem 1.1rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+           {slots.map((p, i) => {
+             const s = p ? ts.get(p.Name) : null;
+             const url = p ? getHeadshotUrl(p.Name) : null;
+             return (
+               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                 <span style={{ fontSize: '0.56rem', fontWeight: '800', color, width: '24px', textAlign: 'right', flexShrink: 0 }}>{LINEUP_SLOTS[i]}</span>
+                 <div style={{ width: '30px', height: '30px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${color}18`, border: '2px solid #eee' }}>
+                   {url ? <img src={url} alt={p?.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'translateY(2px)' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
+                   : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: '0.6rem', color, fontWeight: '800' }}>{p?.Name?.[0] || '?'}</span></div>}
+                 </div>
+                 <span style={{ flex: 1, fontSize: '0.8rem', fontWeight: '600', color: '#111', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{p ? p.Name : <span style={{ color: '#ccc' }}>—</span>}</span>
+                 {s && <span style={{ fontSize: '0.66rem', color: '#888', whiteSpace: 'nowrap', flexShrink: 0 }}>{s.pts} · {s.reb} · {s.ast}</span>}
+               </div>
+             );
+           })}
+         </div>
+       </div>
+     </div>
+   );
+ })()}
 
  {/* All-NBA Teams */}
  <div style={{ marginTop: '1.5rem' }}>
