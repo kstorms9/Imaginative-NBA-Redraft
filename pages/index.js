@@ -1946,6 +1946,9 @@ export default function Home() {
  /* Hover lift via CSS so a re-render mid-hover can never snap it back
     (dynamic colors come in through the --hc / --hsh custom properties) */
  .mode-card:hover { border-color: #aaa !important; box-shadow: 0 4px 20px rgba(0,0,0,0.12) !important; }
+ /* Standings rows: light team-color outline on hover so clickability is obvious
+    (inset ring via box-shadow — no layout shift) */
+ .standings-row:hover { box-shadow: inset 0 0 0 1.5px var(--hc); }
  .team-tile-mp:hover { border-color: var(--hc) !important; box-shadow: 0 4px 16px var(--hsh) !important; }
  .team-tile-solo:hover { transform: scale(1.05); box-shadow: 0 6px 20px var(--hsh) !important; }
  .start-btn:hover { transform: scale(1.04); box-shadow: 0 6px 24px var(--hsh) !important; }
@@ -2984,6 +2987,7 @@ export default function Home() {
 
  return (
    <div
+     className="standings-row"
      onClick={() => setExpandedTeam(abbr)}
      style={{
        boxSizing: 'border-box', height: '20px',
@@ -2993,6 +2997,8 @@ export default function Home() {
        borderLeft: `3px solid ${color}`,
        cursor: 'pointer',
        userSelect: 'none',
+       '--hc': `${color}99`,
+       transition: 'box-shadow 0.12s',
      }}>
      <span style={{ fontSize: '0.62rem', color: '#bbb', fontWeight: '700', textAlign: 'right' }}>{finish}</span>
      <span style={{ fontSize: '0.72rem', textAlign: 'center', lineHeight: 1 }}>{icon || ''}</span>
