@@ -2986,7 +2986,7 @@ export default function Home() {
    <div
      onClick={() => setExpandedTeam(abbr)}
      style={{
-       boxSizing: 'border-box', height: '18px',
+       boxSizing: 'border-box', height: '20px',
        display: 'grid', gridTemplateColumns: '20px 16px 18px 1fr 44px 12px',
        alignItems: 'center', gap: '5px', padding: '0 6px', lineHeight: 1,
        background: isSelected ? `${color}20` : isMe ? `${color}18` : isOpp ? `${color}0d` : finish % 2 === 0 ? '#f9f9f9' : '#fff',
@@ -3208,26 +3208,26 @@ export default function Home() {
      <div onClick={() => setExpandedTeam(null)} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
        <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', width: '100%', maxWidth: '380px', maxHeight: '82vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', position: 'relative' }}>
          <button onClick={() => setExpandedTeam(null)} style={{ position: 'absolute', top: '0.9rem', right: '1.1rem', fontSize: '1.2rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer', zIndex: 1 }}>×</button>
-         <div style={{ background: `linear-gradient(160deg, ${color}22 0%, ${color}0a 60%, transparent 100%)`, padding: '1.4rem 1.5rem', display: 'flex', alignItems: 'center', gap: '0.9rem', borderBottom: '1px solid #f0f0f0' }}>
-           <img src={teamLogo(abbr)} alt={abbr} style={{ width: '46px', height: '46px', objectFit: 'contain', flexShrink: 0 }} />
+         <div style={{ background: `linear-gradient(160deg, ${color}22 0%, ${color}0a 60%, transparent 100%)`, padding: '0.95rem 1.3rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.8rem', borderBottom: '1px solid #f0f0f0' }}>
+           <img src={teamLogo(abbr)} alt={abbr} style={{ width: '42px', height: '42px', objectFit: 'contain', flexShrink: 0 }} />
            <div style={{ minWidth: 0 }}>
              <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#111', lineHeight: 1.15 }}>{TEAM_NAMES[abbr]}</div>
              {proj && <div style={{ fontSize: '0.66rem', color: '#888', fontWeight: '700', marginTop: '2px' }}>{proj.wins}–{82 - proj.wins} · #{proj.finish} overall</div>}
            </div>
          </div>
-         <div style={{ padding: '0.9rem 1.1rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+         <div style={{ padding: '0.7rem 1.2rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
            {slots.map((p, i) => {
              const s = p ? ts.get(p.Name) : null;
              const url = p ? getHeadshotUrl(p.Name) : null;
              return (
-               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                 <span style={{ fontSize: '0.56rem', fontWeight: '800', color, width: '24px', textAlign: 'right', flexShrink: 0 }}>{LINEUP_SLOTS[i]}</span>
-                 <div style={{ width: '30px', height: '30px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${color}18`, border: '2px solid #eee' }}>
+               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                 <span style={{ fontSize: '0.58rem', fontWeight: '800', color, width: '24px', textAlign: 'right', flexShrink: 0 }}>{LINEUP_SLOTS[i]}</span>
+                 <div style={{ width: '34px', height: '34px', borderRadius: '50%', overflow: 'hidden', flexShrink: 0, background: `${color}18`, border: '2px solid #eee' }}>
                    {url ? <img src={url} alt={p?.Name} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', transform: 'translateY(2px)' }} onError={e => { e.currentTarget.style.display = 'none'; }} />
-                   : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: '0.6rem', color, fontWeight: '800' }}>{p?.Name?.[0] || '?'}</span></div>}
+                   : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: '0.62rem', color, fontWeight: '800' }}>{p?.Name?.[0] || '?'}</span></div>}
                  </div>
-                 <span style={{ flex: 1, fontSize: '0.8rem', fontWeight: '600', color: '#111', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{p ? p.Name : <span style={{ color: '#ccc' }}>—</span>}</span>
-                 {s && <span style={{ fontSize: '0.66rem', color: '#888', whiteSpace: 'nowrap', flexShrink: 0 }}>{s.pts} · {s.reb} · {s.ast}</span>}
+                 <span style={{ flex: 1, fontSize: '0.84rem', fontWeight: '700', color: '#111', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{p ? p.Name : <span style={{ color: '#ccc' }}>—</span>}</span>
+                 {s && <span style={{ fontSize: '0.68rem', color: '#888', whiteSpace: 'nowrap', flexShrink: 0 }}>{s.pts} · {s.reb} · {s.ast}</span>}
                </div>
              );
            })}
