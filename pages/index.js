@@ -660,8 +660,9 @@ const simulateSeries = (homeAbbr, awayAbbr, homeRating, awayRating, momentumMap 
  // Logistic win probability — divisor 18 gives meaningful spread without blowouts
  // Scale: a 15-point rating gap ≈ 60/40; 30-point gap ≈ 70/30
  const base = 1 / (1 + Math.exp(-(hRating - aRating) / 18));
- // Home-court +4%, hard cap 72/28 so any series can go either way
- const homePct = Math.min(0.72, Math.max(0.28, base + 0.04));
+ // Home-court +4%, hard cap 78/22 — strong teams close out series more
+ // reliably, but any series can still swing.
+ const homePct = Math.min(0.78, Math.max(0.22, base + 0.04));
 
  // Seeded per-game so every client simulates the identical series
  const sSeed = _nameHash(homeAbbr + awayAbbr + 'series' + String(salt));
@@ -669,7 +670,7 @@ const simulateSeries = (homeAbbr, awayAbbr, homeRating, awayRating, momentumMap 
  while (hw < needed && aw < needed) {
  // Each game has a tiny additional random swing (±2%) so individual games feel independent
  const gameNoise = (_srand(sSeed, g * 2 + 1) - 0.5) * 0.04;
- (_srand(sSeed, g * 2 + 2) < Math.min(0.80, Math.max(0.20, homePct + gameNoise)) ? hw++ : aw++);
+ (_srand(sSeed, g * 2 + 2) < Math.min(0.86, Math.max(0.14, homePct + gameNoise)) ? hw++ : aw++);
  g++;
  }
  const winner = hw >= needed ? homeAbbr : awayAbbr;
@@ -800,12 +801,16 @@ const aiBestPick = (availablePlayers, roster, tendency) => {
   });
 
   const boostPositions = TENDENCY_BOOSTS[tendency] || [];
+  // Early picks chase the best available talent (build a star anchor — the team
+  // rating weights your top player most); positional fit takes over for the
+  // later picks that round out the roster. Keeps contenders star-driven.
+  const fitWeight = roster.length < 2 ? 0.35 : 1;
   const scored = finalPool.map((p) => {
     const tendencyBonus = playerPositions(p).some((pos) => boostPositions.includes(pos)) ? 2 : 0;
     const fillable = openSlots.filter((s) => canFillSlot(p, s));
     const scarcityBonus = fillable.length ? Math.max(...fillable.map((s) => slotScarcity[s])) : 0;
     const noise = (Math.random() - 0.5) * 3;
-    return { player: p, score: p.Overall + tendencyBonus + scarcityBonus + noise };
+    return { player: p, score: p.Overall + (tendencyBonus + scarcityBonus) * fitWeight + noise };
   });
 
   scored.sort((a, b) => b.score - a.score);
@@ -1309,10 +1314,13 @@ export default function Home() {
    if (savedName) { setUsername(savedName); } else { setShowNameModal(true); }
  }, []);
 
- // Auto-scroll to user's draft card when they come on the clock
+ // When the user comes on the clock, only scroll if their card is actually
+ // off-screen — otherwise the board visibly jumps every time it's their pick.
  useEffect(() => {
  if (draftTurn === 0 && !pickingPhase && userCardRef.current) {
- userCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+   const r = userCardRef.current.getBoundingClientRect();
+   const fullyVisible = r.top >= 0 && r.bottom <= (window.innerHeight || document.documentElement.clientHeight);
+   if (!fullyVisible) userCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
  }
  }, [draftTurn, pickingPhase]);
 
@@ -2587,7 +2595,7 @@ export default function Home() {
  )}
 
  {/* Draft Board — hidden during pick phase or after draft ends */}
- {(!pickingPhase && !draftFinished) && (() => {
+ {!pickingPhase && (() => {
  const totalPicks = draftOrder.length;
  const round = totalPicks > 0 ? Math.floor(currentPick / 30) + 1 : 1;
  const pickInRound = (currentPick % 30) + 1;
@@ -2595,7 +2603,7 @@ export default function Home() {
  return (
  <>
  {/* Round / pick counter */}
- {totalPicks > 0 && !draftFinished && (
+ {totalPicks > 0 && (
  <div className="results-header" style={{
  background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
  borderRadius: '14px', padding: '1.1rem 1.4rem', marginBottom: '1.5rem',
@@ -2608,7 +2616,7 @@ export default function Home() {
  <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
  <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>The Draft</div>
  </div>
- <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
+ {!draftFinished && <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
  {onClock && timerEnabled && draftCountdown === null && (
  <span style={{
  fontSize: '0.9rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums', letterSpacing: '0.04em', color: '#fff',
@@ -2633,7 +2641,7 @@ export default function Home() {
  )}
  </>
  )}
- </div>
+ </div>}
  </div>
  )}
  </>
@@ -2666,7 +2674,10 @@ export default function Home() {
  borderLeft: `3px solid ${teamColor}`,
  borderRadius: '6px',
  padding: '0.25rem 0.4rem',
- backgroundColor: isUser ? `${teamColor}18` : isOtherHuman ? `${teamColor}12` : `${teamColor}08`,
+ backgroundColor: isUser ? `${teamColor}22` : isOtherHuman ? `${teamColor}12` : `${teamColor}08`,
+ boxShadow: isUser
+   ? (draftTurn === 0 && !pickingPhase ? `0 0 0 2px ${teamColor}, 0 4px 18px ${teamColor}66` : `0 2px 12px ${teamColor}44`)
+   : 'none',
  height: '108px',
  overflow: 'hidden',
  boxSizing: 'border-box',
@@ -2686,16 +2697,16 @@ export default function Home() {
  alt={abbr}
  style={{ width: '14px', height: '14px', objectFit: 'contain', flexShrink: 0 }}
  />
- <span style={{ fontWeight: 'bold', fontSize: '0.62rem', color: '#f0f0f0' }}>
+ <span style={{ fontWeight: isUser ? '900' : '800', fontSize: isUser ? '0.66rem' : '0.62rem', color: isUser ? teamColor : '#555' }}>
  {abbr}
  </span>
- {isUser && <span style={{ fontSize: '0.48rem', fontWeight: '800', color: teamColor, background: `${teamColor}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em' }}>YOU</span>}
+ {isUser && <span style={{ fontSize: '0.48rem', fontWeight: '900', color: '#fff', background: teamColor, borderRadius: '3px', padding: '1px 5px', letterSpacing: '0.05em' }}>YOU</span>}
  {isOtherHuman && <span style={{ fontSize: '0.48rem', fontWeight: '800', color: teamColor, background: `${teamColor}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em' }}>{Object.values(lobbyData?.players || {}).find(p => p.teamIndex === teamIndex)?.name || 'Player'}</span>}
  {isUser && draftTurn === 0 && !pickingPhase && (
  <button
  onClick={() => setPickingPhase(true)}
  style={{
- marginLeft: 'auto', fontSize: '0.58rem', fontWeight: '700',
+ fontSize: '0.58rem', fontWeight: '800',
  padding: '2px 7px', borderRadius: '4px',
  background: teamColor, color: '#fff', border: 'none',
  cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.04em',
