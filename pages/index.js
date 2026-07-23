@@ -2595,7 +2595,7 @@ export default function Home() {
  )}
 
  {/* Draft Board — hidden during pick phase or after draft ends */}
- {!pickingPhase && (() => {
+ {!pickingPhase && !showSummary && !showStandings && !showPlayoffs && (() => {
  const totalPicks = draftOrder.length;
  const round = totalPicks > 0 ? Math.floor(currentPick / 30) + 1 : 1;
  const pickInRound = (currentPick % 30) + 1;
