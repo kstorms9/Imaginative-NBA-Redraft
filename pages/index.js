@@ -1968,16 +1968,6 @@ export default function Home() {
      <span style={{ fontSize: '1rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span>
    </div>
    {username && <div style={{ fontSize: '0.72rem', fontWeight: '700', color: 'rgba(255,255,255,0.75)', letterSpacing: '0.05em' }}>Welcome back, <span style={{ color: '#fff', fontWeight: '900' }}>{username}</span></div>}
-   {(() => {
-     const rings = seasonHistory.filter(r => r.userWon).length;
-     return (
-       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', background: rings > 0 ? 'rgba(200,168,75,0.22)' : 'rgba(0,0,0,0.22)', border: `1px solid ${rings > 0 ? 'rgba(200,168,75,0.55)' : 'rgba(255,255,255,0.25)'}`, borderRadius: '20px', padding: '5px 14px', boxShadow: rings > 0 ? '0 2px 10px rgba(200,168,75,0.25)' : 'none' }}>
-         <span style={{ fontSize: '0.85rem', lineHeight: 1, filter: rings > 0 ? 'none' : 'grayscale(1) opacity(0.6)' }}>🏆</span>
-         <span style={{ fontSize: '0.8rem', fontWeight: '900', color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{rings}</span>
-         <span style={{ fontSize: '0.58rem', fontWeight: '800', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>{rings === 1 ? 'Championship' : 'Championships'}</span>
-       </div>
-     );
-   })()}
    <div style={{ fontSize: '1.8rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1.1, textShadow: '0 1px 6px rgba(0,0,0,0.2)' }}>How do you want to play?</div>
    <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: '500px' }}>
      {/* Solo */}
@@ -2209,10 +2199,22 @@ export default function Home() {
      <div className="sel-sub" style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Snake Draft · Full Season</div>
      <div className="sel-title" style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Pick Your Team</div>
    </div>
-   {/* Right: username */}
-   {username && (
-     <button onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ flexShrink: 0, fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
-   )}
+   {/* Right: rings tally + username */}
+   <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
+     {(() => {
+       const rings = seasonHistory.filter(r => r.userWon).length;
+       return (
+         <div title={`${rings} championship${rings === 1 ? '' : 's'} won`} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: `1px solid ${rings > 0 ? 'rgba(200,168,75,0.6)' : 'rgba(255,255,255,0.35)'}`, background: rings > 0 ? 'rgba(200,168,75,0.22)' : 'rgba(0,0,0,0.18)', whiteSpace: 'nowrap' }}>
+           <span style={{ fontSize: '0.82rem', lineHeight: 1, filter: rings > 0 ? 'none' : 'grayscale(1) opacity(0.6)' }}>🏆</span>
+           <span style={{ fontSize: '0.75rem', fontWeight: '900', color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings}×</span>
+           <span style={{ fontSize: '0.58rem', fontWeight: '800', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>Rings</span>
+         </div>
+       );
+     })()}
+     {username && (
+       <button onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
+     )}
+   </div>
  </div>
  <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem' }}>
  {teamAbbreviations.map((abbr, index) => {
