@@ -1555,13 +1555,16 @@ export default function Home() {
    setDraftReady(true);
  }, [lobbyData?.status, gameMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
- // 5-second pre-draft countdown — ticks down, then picks begin
+ // Pre-draft countdown — multiplayer only (synced 5s start). Solo starts
+ // manually via the "Start Draft" button in the board header, so it doesn't
+ // auto-tick; draftCountdown just stays non-null until the user clicks it.
  useEffect(() => {
+   if (gameMode !== 'multiplayer') return;
    if (draftCountdown === null) return;
    if (draftCountdown <= 0) { setDraftCountdown(null); return; }
    const id = setTimeout(() => setDraftCountdown(c => c - 1), 1000);
    return () => clearTimeout(id);
- }, [draftCountdown]);
+ }, [draftCountdown, gameMode]);
 
  // Shared helper: rebuild all state from Firebase picks up to fbPick
  const rebuildFromPicks = (fbPick, picks, fullOrder, all) => {
@@ -2597,11 +2600,17 @@ export default function Home() {
  <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '0.75rem', flexWrap: 'wrap', minHeight: '32px' }}>
  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '2px 9px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.65rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
  {draftCountdown !== null && (
- <span style={{
- fontSize: '0.9rem', fontWeight: '900', color: '#555', fontVariantNumeric: 'tabular-nums',
- }}>
+ gameMode === 'multiplayer' ? (
+ <span style={{ fontSize: '0.9rem', fontWeight: '900', color: '#555', fontVariantNumeric: 'tabular-nums' }}>
  {draftCountdown}
  </span>
+ ) : (
+ <button onClick={() => setDraftCountdown(null)} style={{
+ fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
+ padding: '4px 13px', borderRadius: '20px', border: '1px solid #ddd', cursor: 'pointer',
+ background: '#f0f0f0', color: '#555', boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+ }}>Start Draft</button>
+ )
  )}
  {onClock && draftCountdown === null && (
  <span
