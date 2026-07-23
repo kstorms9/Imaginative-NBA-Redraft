@@ -2205,8 +2205,8 @@ export default function Home() {
        const rings = seasonHistory.filter(r => r.userWon).length;
        return (
          <div title={`${rings} title${rings === 1 ? '' : 's'} won`} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: `1px solid ${rings > 0 ? 'rgba(200,168,75,0.6)' : 'rgba(255,255,255,0.35)'}`, background: rings > 0 ? 'rgba(200,168,75,0.22)' : 'rgba(0,0,0,0.18)', whiteSpace: 'nowrap' }}>
-           <span style={{ fontSize: '0.75rem', fontWeight: '900', color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings}</span>
-           <span style={{ fontSize: '0.58rem', fontWeight: '800', color: 'rgba(255,255,255,0.7)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>{rings === 1 ? 'Title' : 'Titles'}</span>
+           <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings}</span>
+           <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings === 1 ? 'Title' : 'Titles'}</span>
          </div>
        );
      })()}
