@@ -933,6 +933,7 @@ export default function Home() {
  const [champModalDismissed, setChampModalDismissed] = useState(false);
  const [seasonHistory, setSeasonHistory] = useState([]);
  const [showHistory, setShowHistory] = useState(false);
+ const [showTitlesModal, setShowTitlesModal] = useState(false);
  const [historySaved, setHistorySaved] = useState(false);
  // Viewport flag so the playoff bracket can swap to a vertical mobile layout
  // instead of a horizontally-scrolling fan. Matches the 700px CSS breakpoint.
@@ -1484,37 +1485,24 @@ export default function Home() {
    if (pd) { setPlayoffData(pd); setPlayoffPhase(0); }
  }, [showPlayoffs, projections.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
- // Save season to history when playoffs complete
+ // Save to history ONLY when the user's own team wins the title. Nothing else
+ // is stored — every saved run is a championship, with its Finals MVP.
  useEffect(() => {
    if (!playoffData || playoffPhase < 4 || !playoffData.finals?.winner || historySaved) return;
-   const { finals, champion } = playoffData;
-   const myEntry = projections.find(p => p.abbr === teamAbbreviations[userTeamIndex]);
-   if (!myEntry) return;
-   const star = myLineup.filter(Boolean).sort((a,b) => b.Overall - a.Overall)[0];
-   const userInPlayoffs = playoffData.eSeeds.concat(playoffData.wSeeds).some(s => s.abbr === teamAbbreviations[userTeamIndex]);
-   let playoffResult = 'Missed Playoffs';
    const abbr = teamAbbreviations[userTeamIndex];
-   // Series objects use .home/.away (not .teamA/.teamB). Walk the rounds from
-   // deepest to shallowest and label by the furthest round the team appeared in.
-   const inSeries = (s) => s && (s.home === abbr || s.away === abbr);
-   if (champion === abbr) playoffResult = 'Champion';
-   else if (inSeries(finals)) playoffResult = 'Finals';
-   else if (inSeries(playoffData.eCF) || inSeries(playoffData.wCF)) playoffResult = 'Conf Finals';
-   else if ([...(playoffData.eR2 || []), ...(playoffData.wR2 || [])].some(inSeries)) playoffResult = 'Second Round';
-   else if (userInPlayoffs) playoffResult = 'First Round';
-   const run = { username,
+   if (playoffData.champion !== abbr) { setHistorySaved(true); return; }
+   const myEntry = projections.find(p => p.abbr === abbr);
+   if (!myEntry) return;
+   const run = {
+     username,
      id: Date.now(),
      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
      teamAbbr: abbr,
      teamName: TEAM_NAMES[abbr],
      wins: myEntry.wins,
      losses: 82 - myEntry.wins,
-     confSeed: myConfSeed,
-     playoffResult,
-     champion,
-     userWon: champion === abbr,
-     starName: star?.Name || '',
-     lineup: myLineup.filter(Boolean).map(p => p.Name),
+     mvpName: playoffData.mvp?.Name || '',
+     userWon: true,
    };
    setSeasonHistory(prev => {
      const next = [run, ...prev].slice(0, 20);
@@ -1845,6 +1833,45 @@ export default function Home() {
        >
          Let's Go
        </button>
+     </div>
+   </div>
+ )}
+
+ {/* Championships modal — opened from the Titles badge */}
+ {showTitlesModal && (
+   <div onClick={() => setShowTitlesModal(false)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+     <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: '1.8rem', maxWidth: '380px', width: '100%', maxHeight: '80vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(0,0,0,0.35)' }}>
+       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.2rem' }}>
+         <div>
+           <div style={{ fontSize: '0.5rem', fontWeight: '800', letterSpacing: '0.2em', textTransform: 'uppercase', color: '#c8a84b', marginBottom: '3px' }}>{username || 'Your'} Trophy Case</div>
+           <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#111', letterSpacing: '-0.01em', lineHeight: 1 }}>{seasonHistory.length} {seasonHistory.length === 1 ? 'Championship' : 'Championships'}</div>
+         </div>
+         <button onClick={() => setShowTitlesModal(false)} style={{ fontSize: '1.1rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>✕</button>
+       </div>
+       {seasonHistory.length === 0 ? (
+         <div style={{ textAlign: 'center', padding: '1.5rem 0.5rem', color: '#999' }}>
+           <div style={{ fontSize: '2rem', marginBottom: '0.5rem', filter: 'grayscale(1) opacity(0.5)' }}>🏆</div>
+           <div style={{ fontSize: '0.82rem', fontWeight: '700', color: '#777' }}>No rings yet</div>
+           <div style={{ fontSize: '0.68rem', color: '#aaa', marginTop: '4px' }}>Win the Finals and your title lands here.</div>
+         </div>
+       ) : (
+         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+           {seasonHistory.map((run) => {
+             const rc = TEAM_COLORS[run.teamAbbr] || '#c8a84b';
+             return (
+               <div key={run.id} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: '#fff', border: '1px solid #efefef', borderRadius: '10px', borderLeft: `3px solid ${rc}`, padding: '0.65rem 0.8rem', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
+                 <img src={teamLogo(run.teamAbbr)} alt={run.teamAbbr} style={{ width: '34px', height: '34px', objectFit: 'contain', flexShrink: 0 }} />
+                 <div style={{ flex: 1, minWidth: 0 }}>
+                   <div style={{ fontSize: '0.78rem', fontWeight: '800', color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{run.teamName}</div>
+                   <div style={{ fontSize: '0.6rem', color: '#888', fontWeight: '600' }}>{run.wins}–{run.losses} · {run.date}</div>
+                   {run.mvpName && <div style={{ fontSize: '0.62rem', color: rc, fontWeight: '700', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Finals MVP: {run.mvpName}</div>}
+                 </div>
+                 <span style={{ fontSize: '0.9rem', flexShrink: 0 }}>🏆</span>
+               </div>
+             );
+           })}
+         </div>
+       )}
      </div>
    </div>
  )}
@@ -2205,10 +2232,10 @@ export default function Home() {
      {(() => {
        const rings = seasonHistory.filter(r => r.userWon).length;
        return (
-         <div title={`${rings} title${rings === 1 ? '' : 's'} won`} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', border: `1px solid ${rings > 0 ? 'rgba(200,168,75,0.6)' : 'rgba(255,255,255,0.35)'}`, background: rings > 0 ? 'rgba(200,168,75,0.22)' : 'rgba(0,0,0,0.18)', whiteSpace: 'nowrap' }}>
+         <button onClick={() => setShowTitlesModal(true)} title="View your championships" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${rings > 0 ? 'rgba(200,168,75,0.6)' : 'rgba(255,255,255,0.35)'}`, background: rings > 0 ? 'rgba(200,168,75,0.22)' : 'rgba(0,0,0,0.18)', whiteSpace: 'nowrap' }}>
            <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings}</span>
            <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings === 1 ? 'Title' : 'Titles'}</span>
-         </div>
+         </button>
        );
      })()}
      {username && (
@@ -2249,35 +2276,6 @@ export default function Home() {
  })}
  </div>
 
- {/* Season History */}
- {seasonHistory.length > 0 && (
-   <div style={{ marginTop: '1.5rem' }}>
-     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
-       <div style={{ fontSize: '0.65rem', fontWeight: '800', letterSpacing: '0.14em', textTransform: 'uppercase', color: '#888' }}>Past Runs</div>
-       <button onClick={() => { if(window.confirm('Clear all history?')) { localStorage.removeItem('my5_season_history'); setSeasonHistory([]); } }} style={{ fontSize: '0.6rem', color: '#bbb', background: 'none', border: 'none', cursor: 'pointer', fontWeight: '600' }}>Clear</button>
-     </div>
-     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-       {seasonHistory.map((run) => {
-         const rc = TEAM_COLORS[run.teamAbbr] || '#888';
-         const resultColor = run.userWon ? '#c8a84b' : run.playoffResult === 'Finals' ? '#888' : run.playoffResult === 'Conf Finals' ? '#aaa' : run.playoffResult === 'Missed Playoffs' ? '#ccc' : '#999';
-         const resultBg = run.userWon ? 'rgba(200,168,75,0.1)' : 'rgba(0,0,0,0.03)';
-         return (
-           <div key={run.id} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', background: '#fff', border: '1px solid #efefef', borderRadius: '10px', padding: '0.55rem 0.75rem', boxShadow: '0 1px 4px rgba(0,0,0,0.04)' }}>
-             <img src={teamLogo(run.teamAbbr)} alt={run.teamAbbr} style={{ width: '28px', height: '28px', objectFit: 'contain', flexShrink: 0 }} />
-             <div style={{ flex: 1, minWidth: 0 }}>
-               <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#111', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{run.teamName}</div>
-               <div style={{ fontSize: '0.6rem', color: '#888', fontWeight: '600' }}>{run.wins}–{run.losses} · {run.date}</div>
-             </div>
-             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
-               {run.userWon && <span style={{ fontSize: '0.65rem' }}>🏆</span>}
-               <span style={{ fontSize: '0.62rem', fontWeight: '800', color: resultColor, background: resultBg, padding: '2px 8px', borderRadius: '20px', border: `1px solid ${resultColor}33`, whiteSpace: 'nowrap' }}>{run.playoffResult}</span>
-             </div>
-           </div>
-         );
-       })}
-     </div>
-   </div>
- )}
  </>
  ) : !draftReady ? (
  /* ── Start Draft confirmation ── */
