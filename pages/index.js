@@ -2359,13 +2359,18 @@ export default function Home() {
  {draftTurn === 0 && pickingPhase && (
  <>
  <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '1rem', flexWrap: 'wrap', minHeight: '32px' }}>
+ <button
+ onClick={() => { setPickingPhase(false); setPendingPlayer(null); setMovingSlot(null); }}
+ style={{
+ fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
+ padding: '4px 13px', borderRadius: '20px',
+ border: '1px solid #ddd', background: '#f0f0f0', color: '#555', cursor: 'pointer',
+ boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+ }}
+ >
+ ← Back to Board
+ </button>
  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '2px 9px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.65rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
- <span style={{ color: '#ddd' }}>·</span>
- {draftOrder.length > 0 && (
- <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#555', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
- Round {Math.floor(currentPick / 30) + 1} &nbsp;·&nbsp; Pick {currentPick + 1} of {draftOrder.length}
- </span>
- )}
  <span style={{
  fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
  color: '#fff', background: TEAM_COLORS[teamAbbreviations[userTeamIndex]] || '#222',
@@ -2384,19 +2389,6 @@ export default function Home() {
  {timeLeft}s
  </span>
  )}
- <div style={{ marginLeft: 'auto' }}>
- <button
- onClick={() => { setPickingPhase(false); setPendingPlayer(null); setMovingSlot(null); }}
- style={{
- fontSize: '0.7rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em',
- padding: '4px 13px', borderRadius: '20px',
- border: '1px solid #ddd', background: '#f0f0f0', color: '#555', cursor: 'pointer',
- boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
- }}
- >
- ← Back to Board
- </button>
- </div>
  </div>
  <div className="draft-layout" style={{ display: 'flex', gap: '2rem', marginBottom: '2rem' }}>
 
@@ -2604,16 +2596,11 @@ export default function Home() {
  {totalPicks > 0 && !draftFinished && (
  <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '0.75rem', flexWrap: 'wrap', minHeight: '32px' }}>
  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '2px 9px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.65rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
- <span style={{ color: '#ddd' }}>·</span>
- <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#555', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
- Round {round} &nbsp;·&nbsp; Pick {currentPick + 1} of {totalPicks}
- </span>
  {draftCountdown !== null && (
  <span style={{
- fontSize: '0.78rem', fontWeight: '700', color: '#555',
- textTransform: 'uppercase', letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums',
+ fontSize: '0.9rem', fontWeight: '900', color: '#555', fontVariantNumeric: 'tabular-nums',
  }}>
- Draft starts in {draftCountdown}
+ {draftCountdown}
  </span>
  )}
  {onClock && draftCountdown === null && (
