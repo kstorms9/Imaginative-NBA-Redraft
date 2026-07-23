@@ -206,18 +206,36 @@ const _simStats = (player, role = 'starter', context = 'regular', salt = 0) => {
  return { pts, reb, ast };
 };
 
-// Team power rating from derived stats (offense + defense blend)
+// Team strength from real player quality (Overall) + roster fit — NOT box-score
+// stats. This makes the draft about building a good, balanced team instead of
+// stacking one stat: a star-weighted average of each player's Overall (your best
+// player carries the most weight, like the real star-driven NBA), plus a fit
+// bonus for actually covering a guard, a wing, and a big. Output is centered
+// near ~100 so the season/series math downstream stays calibrated.
 const teamPowerRating = (roster) => {
- if (!roster || roster.length === 0) return 0;
- let offScore = 0, defScore = 0;
- roster.forEach((p) => {
- const s = deriveStats(p);
- if (!s) return;
- offScore += s.pts * 1.0 + s.ast * 1.5;
- defScore += s.reb * 0.8 + s.stl * 2.5 + s.blk * 2.0;
- });
- // blend: offense matters more but defense counts
- return offScore * 0.65 + defScore * 0.35;
+ const players = (roster || []).filter(Boolean);
+ if (!players.length) return 0;
+ const ovrs = players.map((p) => p.Overall || 75).sort((a, b) => b - a);
+ // Star-weighted average: the best player matters most, depth least.
+ const weights = [1.30, 1.12, 1.00, 0.86, 0.72];
+ let talent = 0, wsum = 0;
+ ovrs.forEach((o, i) => { const w = weights[i] ?? 0.6; talent += o * w; wsum += w; });
+ talent /= wsum; // weighted-average Overall (~68–95)
+
+ // Roster fit: a contender needs a playmaker, a wing, and a big — five of the
+ // same position is punished, versatility rewarded. Rewards fit over stacking.
+ const pos = players.map(playerPositions);
+ const hasGuard = pos.some((ps) => ps.includes('PG') || ps.includes('SG'));
+ const hasWing  = pos.some((ps) => ps.includes('SF') || ps.includes('PF'));
+ const hasBig   = pos.some((ps) => ps.includes('C') || ps.includes('PF'));
+ const spread   = new Set(pos.flat()).size; // distinct positions covered
+ const balance =
+   (hasGuard ? 2.5 : -4) +
+   (hasWing  ? 1.5 : -2) +
+   (hasBig   ? 2.5 : -4) +
+   Math.min(3, Math.max(0, spread - 3)); // versatility bonus
+
+ return 100 + (talent - 80) * 2.4 + balance;
 };
 
 // Convert a power rating into a per-game win probability against a league-average team
