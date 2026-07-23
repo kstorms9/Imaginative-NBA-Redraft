@@ -3384,10 +3384,10 @@ export default function Home() {
  // show abbr only if prior round is done
  const show = (abbr, minPhase) => playoffPhase >= minPhase ? abbr : null;
 
- // R1 display order: 1v8 top, 4v5 next, 2v7 then, 3v6 bottom
+ // R1 display order: 1v8 top, 4v5 next, 3v6 then, 2v7 bottom
  // eR1[0]=1v8, eR1[1]=2v7, eR1[2]=3v6, eR1[3]=4v5
- const eR1d = [eR1[0], eR1[3], eR1[1], eR1[2]];
- const wR1d = [wR1[0], wR1[3], wR1[1], wR1[2]];
+ const eR1d = [eR1[0], eR1[3], eR1[2], eR1[1]];
+ const wR1d = [wR1[0], wR1[3], wR1[2], wR1[1]];
  // eR2[0] = top semi (1/8 winner v 4/5 winner), eR2[1] = bot semi
 
  // Champion + Finals-MVP card, computed once so both the desktop (fan) and
