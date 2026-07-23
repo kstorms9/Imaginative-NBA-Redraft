@@ -2020,7 +2020,7 @@ export default function Home() {
  {gameMode === 'multiplayer' && lobbyCode === null && (
    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
      <div style={{ background: '#fff', borderRadius: '20px', padding: '2rem', width: '100%', maxWidth: '420px', boxShadow: '0 8px 40px rgba(0,0,0,0.15)' }}>
-       <button onClick={() => { setGameMode('solo'); setLobbyScreen(null); setLobbyError(''); }} style={{ fontSize: '0.65rem', fontWeight: '700', color: '#aaa', background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: '1.25rem' }}>← Back</button>
+       <button onClick={() => { setGameMode(null); setLobbyScreen(null); setLobbyError(''); }} style={{ fontSize: '0.65rem', fontWeight: '700', color: '#aaa', background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: '1.25rem' }}>← Back</button>
        <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#111', marginBottom: '0.25rem' }}>Multiplayer</div>
        <div style={{ fontSize: '0.7rem', color: '#999', fontWeight: '600', marginBottom: '1.5rem' }}>Draft live against your friends</div>
        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
