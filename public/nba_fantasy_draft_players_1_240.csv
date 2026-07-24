@@ -11,45 +11,45 @@ Stephen Curry	95	PG/SG	All-Around Star
 Cade Cunningham	94	PG/SG	Offensive Initiator
 Kevin Durant	94	SF/PF	All-Around Star
 Jaylen Brown	93	SG/SF	2-Way Slasher
-Jayson Tatum	93	SF/PF	All-Around Star
+Jayson Tatum	94	SF/PF	All-Around Star
 Devin Booker	92	SG/PG	Bucket Getter
 Donovan Mitchell	92	SG/PG	Electric Guard
-Joel Embiid	92	C	Paint Protector
+Joel Embiid	94	C	Paint Protector
 Scottie Barnes	92	SF/PF/PG	Point Forward
 Tyrese Maxey	92	PG/SG	Scorer
 Jamal Murray	91	PG/SG	All-Around Star
-LeBron James	91	PG/SF/PF	All-Around Star
+LeBron James	88	PG/SF/PF	All-Around Star
 Austin Reaves	90	SG/PG	Secondary Playmaker
-Tyrese Haliburton	90	PG/SG	Playmaker
+Tyrese Haliburton	93	PG/SG	Playmaker
 Alperen Sengun	89	C/PF	Back-to-Basket Big
 Damian Lillard	89	PG/SG	Deep-Range Shot-Creator
-De'Aaron Fox	89	PG/SG	Slashing Playmaker
-Desmond Bane	89	SG/SF	Scoring Machine
+De'Aaron Fox	87	PG/SG	Slashing Playmaker
+Desmond Bane	87	SG/SF	Scoring Machine
 Evan Mobley	89	PF/C	Shot-Blocking Big
 James Harden	89	PG/SG	Playmaker
-Kyrie Irving	89	PG/SG	Playmaking Shot-Creator
+Kyrie Irving	91	PG/SG	Playmaking Shot-Creator
 LaMelo Ball	89	PG/SG	Playmaker
 Pascal Siakam	89	SF/PF	Slashing Forward
-Anthony Davis	88	PF/C	2-Way Post-Playmaker
+Anthony Davis	90	PF/C	2-Way Post-Playmaker
 Chet Holmgren	88	C/PF	Shot-Blocking Big
-Cooper Flagg	88	SG/SF/PF	Well-Rounded Wing
+Cooper Flagg	90	SG/SF/PF	Well-Rounded Wing
 Dejounte Murray	88	SG/PG	Sharpshooting Defender
 Deni Avdija	88	SF/PF	Playmaking Wing
 Jalen Duren	88	C	Defensive Anchor
-Jalen Johnson	88	SF/PF	Slasher
+Jalen Johnson	89	SF/PF	Slasher
 Jalen Williams	88	PG/SG/SF/PF/C	2-Way Threat
-Jimmy Butler III	88	SG/SF/PF	2-Way Mid-Range Playmaker
-Keyonte George	88	SG/PG	Scorer
-Michael Porter Jr.	88	SF/PF	Sharpshooting Wing
+Jimmy Butler III	86	SG/SF/PF	2-Way Mid-Range Playmaker
+Keyonte George	87	SG/PG	Scorer
+Michael Porter Jr.	86	SF/PF	Sharpshooting Wing
 Paolo Banchero	88	SF/PF	Paint Beast
 Rudy Gobert	88	C	Paint Protector
 Stephon Castle	88	PG/SG/SF	Prospect
 Bam Adebayo	87	C/PF	2-Way Post Playmaker
 Brandon Ingram	87	SF/PF	Respected Bucket Getter
 Franz Wagner	87	PG/SG/SF/PF	Perimeter Playmaker
-Ja Morant	87	PG/SG	Electric Guard
+Ja Morant	88	PG/SG	Electric Guard
 Jaren Jackson Jr.	87	PF/C	All-Around Star
-Josh Giddey	87	PG/SG/SF	Playmaking Glass-Cleaner
+Josh Giddey	86	PG/SG/SF	Playmaking Glass-Cleaner
 Julius Randle	87	PF/SF	Back-to-Basket Big
 Kon Knueppel	87	SG/SF	Scoring Machine
 OG Anunoby	87	SF/PF/SG	2-Way Sharpshooter
@@ -61,8 +61,8 @@ Domantas Sabonis	86	C/PF	Post Playmaker
 Lauri Markkanen	86	PF/SF/C	Stretch Big
 Mikal Bridges	86	SF/SG	2-Way Shooter
 Nickeil Alexander-Walker	86	PG/SG/SF	Perimeter Lockdown
-Paul George	86	SF/SG/PF	2-Way Shot-Creator
-Trae Young	86	PG/SG	Shot-Creating Playmaker
+Paul George	87	SF/SG/PF	2-Way Shot-Creator
+Trae Young	88	PG/SG	Shot-Creating Playmaker
 Trey Murphy III	86	SF/SG	2-Way Scoring Machine
 Tyler Herro	86	SG/PG	Respected Bucket Getter
 Ausar Thompson	85	SF/PF/SG	Prospect
@@ -83,16 +83,16 @@ Draymond Green	84	PF/C/PG	Playmaking Lockdown
 Isaiah Hartenstein	84	C/PF	Interior Threat
 Jaden McDaniels	84	SF/PF	Lengthy Wing
 Jarrett Allen	84	C	Defensive Anchor
-Jrue Holiday	84	PG/SG/SF	Lockdown Defender
-Kristaps Porzingis	84	C/PF	Unicorn
+Jrue Holiday	86	PG/SG/SF	Lockdown Defender
+Kristaps Porzingis	85	C/PF	Unicorn
 Myles Turner	84	C/PF	Shot-Blocker
 Naz Reid	84	C/PF	Stretch Four
-Saddiq Bey	84	SF/PF	Well-Rounded Wing
+Saddiq Bey	83	SF/PF	Well-Rounded Wing
 Alex Sarr	83	C/PF	Prospect
 Andrew Wiggins	83	SF/SG/PF	2-Way Wing
 Anthony Black	83	SG/SF	2-Way Shooter
 Bennedict Mathurin	83	SG/SF	Respected Bucket Getter
-CJ McCollum	83	PG/SG	Shot-Creator
+CJ McCollum	84	PG/SG	Shot-Creator
 Christian Braun	83	SG/SF	2-Way Wing
 Dyson Daniels	83	SG/SF	Lockdown Defender
 Fred VanVleet	83	PG	Trusted Veteran
@@ -107,7 +107,7 @@ Julian Champagnie	83	SF/SG	Shooter
 Keegan Murray	83	SF/PF	2-Way Shooter
 Kyshawn George	83	PG/SG/SF	Prospect
 Matas Buzelis	83	PF/SF	Slasher
-Moses Moody	83	SG/SF	Perimeter Lockdown
+Moses Moody	81	SG/SF	Perimeter Lockdown
 Naji Marshall	83	SF/PF	2-Way Slasher
 Nic Claxton	83	C/PF	Defensive Anchor
 Ryan Rollins	83	PG/SG	2-Way Shooter
@@ -118,20 +118,20 @@ Ace Bailey	82	SF/PG	Mid-Range Maestro
 Alex Caruso	82	SF/SG	Perimeter Lockdown
 Andrew Nembhard	82	SG/PG	2-Way Playmaker
 Anfernee Simons	82	PG/SG	Playmaking Shot-Creator
-Bobby Portis	82	PF/C	Trusted Veteran
+Bobby Portis	80	PF/C	Trusted Veteran
 Brandin Podziemski	82	SG/PG	Shot-Creator
 Coby White	82	PG/SG	Microwave Scorer
 Collin Gillespie	82	PG/SG	2-Way Player
 Dereck Lively II	82	C	High-Rising Big
 Jakob Poeltl	82	C	Paint Protector
 Keldon Johnson	82	PF/SF	Slasher
-Klay Thompson	82	SG/SF	Heat Check Guard
+Klay Thompson	81	SG/SF	Heat Check Guard
 Luguentz Dort	82	SF/SG	Lockdown Defender
 Mark Williams	82	C	Glass-Cleaner
 Max Christie	82	SG/SF	2-Way Shooter
 Miles Bridges	82	PF/SF	Slashing Shot-Creator
 Miles McBride	82	SG/PG	Perimeter Lockdown
-Onyeka Okongwu	82	C/PF	High-Rising Big
+Onyeka Okongwu	83	C/PF	High-Rising Big
 P.J. Washington	82	PF/SF/C	Well-Rounded Four
 Quentin Grimes	82	SG/SF	Scoring Machine
 RJ Barrett	82	SG/SF	Slashing Shot-Creator
@@ -141,11 +141,11 @@ Russell Westbrook	82	PG/SG/SF	High-Energy Guard
 Scoot Henderson	82	PG	Prospect
 Tari Eason	82	SF/PF/SG	2-Way Shooter
 Tim Hardaway Jr.	82	SG	Microwave Scorer
-Walker Kessler	82	C	Paint Beast
+Walker Kessler	84	C	Paint Beast
 Zach Edey	82	C	Interior Threat
 Aaron Wiggins	81	SG	Scorer
 Brook Lopez	81	C	Shot-Blocking Big
-Cedric Coward	81	SF/SG/PF	Rising Star
+Cedric Coward	83	SF/SG/PF	Rising Star
 Daniel Gafford	81	C	Lob Threat
 Daniss Jenkins	81	PG/SG/SF	Prospect
 Davion Mitchell	81	PG/SG	Perimeter Lockdown
@@ -155,8 +155,8 @@ De'Anthony Melton	81	PG/SG	Trusted Veteran
 Derrick Jones Jr.	81	SF/PF	High-Rising Wing
 Donte DiVincenzo	81	SG/PG	Shot-Creator
 Goga Bitadze	81	C/PF	Post Playmaker
-Gradey Dick	81	SF	Well-Rounded Wing
-Grayson Allen	81	SG	Shooter
+Gradey Dick	79	SF	Well-Rounded Wing
+Grayson Allen	82	SG	Shooter
 Herbert Jones	81	SF	Lockdown Defender
 Immanuel Quickley	81	PG/SG	Prospect
 Isaiah Collier	81	PG	Creator
@@ -171,13 +171,13 @@ Maxime Reynaud	81	C/PF	Stretch Big
 Obi Toppin	81	PF	Lob Threat
 Rui Hachimura	81	PF/SF	Well-Rounded Wing
 Sam Merrill	81	SG	Scorer
-Toumani Camara	81	SF	Perimeter Lockdown
+Toumani Camara	82	SF	Perimeter Lockdown
 Tristan da Silva	81	SF/PF	3-and-D Wing
 Ty Jerome	81	SG/PG	Microwave Scorer
 Wendell Carter Jr.	81	C/PF	Stretch Five
 Aaron Nesmith	80	SF/SG	Lockdown Defender
 Al Horford	80	PF/C	Stretch Big
-Bilal Coulibaly	80	SF/SG	Prospect
+Bilal Coulibaly	82	SF/SG	Prospect
 Cam Spencer	80	SG	Prospect
 Collin Sexton	80	PG/SG	Downhill Scorer
 Dennis Schröder	80	PG	Trusted Veteran
@@ -196,19 +196,19 @@ Yves Missi	80	C	Rim Protector
 Zaccharie Risacher	80	SF/PF	Catch and Shoot Ace
 Cameron Johnson	83	SF/PF	3-and-D Wing
 AJ Dybantsa	84	SF/PF	Unicorn
-Darius Acuff Jr.	82	PG/SG	Mid-Range Maestro
+Darius Acuff Jr.	81	PG/SG	Mid-Range Maestro
 Aday Mara	82	C	Paint Beast
-Darryn Peterson	83	SG/PG	Shot-Creator
+Darryn Peterson	85	SG/PG	Shot-Creator
 Cameron Boozer	82	PF/C	Interior Threat
-Caleb Wilson	81	PF/SF	High-Rising Wing
+Caleb Wilson	83	PF/SF	High-Rising Wing
 Yaxel Lendeborg	81	PF/SF	Playmaking Glass-Cleaner
 Keaton Wagler	80	SG/PG	Shooter
 Derik Queen	80	C/PF	Playmaking Big
 Jeremiah Fears	80	PG/SG	Shot-Creator
-Ajay Mitchell	84	SG/SF	2-Way Shooter
+Ajay Mitchell	85	SG/SF	2-Way Shooter
 Peyton Watson	84	SF/PF	Lockdown Defender
-Egor Demin	80	PG/SG	Playmaker
-Collin Murray-Boyles	82	PF/SF	2-Way Forward
+Egor Demin	84	PG/SG	Playmaker
+Collin Murray-Boyles	84	PF/SF	2-Way Forward
 Moussa Diabaté	81	PF/C	Athletic Big
 Landry Shamet	79	SG/PG	Shooter
 Deandre Ayton	83	C	Back-to-Basket Big
