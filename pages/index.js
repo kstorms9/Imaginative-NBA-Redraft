@@ -3798,9 +3798,9 @@ export default function Home() {
  const lostIn = userElimRound ? roundNames[userElimRound] : null;
  const gamesStr = userElimSeries ? `${userElimSeries.series} in ${userElimSeries.games} game${userElimSeries.games === 1 ? '' : 's'}` : '';
  const elimLines = opponent ? [
- `That's a wrap. Eliminated in the ${lostIn}, ${gamesStr} by ${TEAM_NAMES[opponent]}.`,
- `Season over. ${TEAM_NAMES[opponent]} ended your run in the ${lostIn}, ${gamesStr}.`,
- `Knocked out in the ${lostIn}. ${TEAM_NAMES[opponent]} wins the series ${gamesStr}.`,
+ `That's a wrap. Eliminated in the ${lostIn}, ${gamesStr} by the ${TEAM_NAMES[opponent]}.`,
+ `Season over. The ${TEAM_NAMES[opponent]} ended your run in the ${lostIn}, ${gamesStr}.`,
+ `Knocked out in the ${lostIn}. The ${TEAM_NAMES[opponent]} win the series ${gamesStr}.`,
  ] : [
  `That's a wrap. Your team missed the playoffs this season.`,
  `Season over — you finished on the outside of the playoff picture.`,
@@ -3839,14 +3839,18 @@ export default function Home() {
  <div style={{ fontSize: '0.88rem', fontWeight: '700', color: '#111', lineHeight: 1.4 }}>{msg}</div>
  </div>
  </div>
+ {/* Finals loss: the message above already says it all, and the x in the
+     corner closes the toast — skip the redundant footer row entirely. */}
+ {!isFinalsLoss && (
  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderTop: '1px solid #f0f0f0', paddingTop: '0.65rem' }}>
  {opponent && <img src={teamLogo(opponent)} alt={opponent} style={{ width: '26px', height: '26px', objectFit: 'contain' }} />}
- {opponent && <div style={{ fontSize: '0.72rem', color: '#777' }}>{isFinalsLoss ? `${TEAM_NAMES[opponent]} wins the championship` : `${TEAM_NAMES[opponent]} advances`}</div>}
+ {opponent && <div style={{ fontSize: '0.72rem', color: '#777' }}>The {TEAM_NAMES[opponent]} advance</div>}
  <button
  onClick={() => setElimToastDismissed(true)}
  style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: '700', padding: '4px 12px', borderRadius: '6px', background: '#f5f5f5', border: '1px solid #e0e0e0', cursor: 'pointer', color: '#444' }}
- >{isFinalsLoss ? 'Close' : 'Keep watching'}</button>
+ >Keep watching</button>
  </div>
+ )}
  </div>
  </div>
  );
