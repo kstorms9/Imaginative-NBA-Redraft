@@ -1961,6 +1961,8 @@ export default function Home() {
  /* Standings rows: light team-color outline on hover so clickability is obvious
     (inset ring via box-shadow — no layout shift) */
  .standings-row:hover { box-shadow: inset 0 0 0 1.5px var(--hc); }
+ /* Lineup slots: bolder border on hover so it's clear they're clickable */
+ .lineup-slot:hover { border-color: #888 !important; box-shadow: inset 0 0 0 1px #888; }
  .team-tile-mp:hover { border-color: var(--hc) !important; box-shadow: 0 4px 16px var(--hsh) !important; }
  .team-tile-solo:hover { transform: scale(1.05); box-shadow: 0 6px 20px var(--hsh) !important; }
  .start-btn:hover { transform: scale(1.04); box-shadow: 0 6px 24px var(--hsh) !important; }
@@ -2424,6 +2426,7 @@ export default function Home() {
  return (
  <div
  key={i}
+ className="lineup-slot"
  onClick={() => {
  if (player && movingSlot !== null && movingSlot !== i) {
  handleSlotSwap(i);
@@ -2437,6 +2440,7 @@ export default function Home() {
  cursor: 'pointer',
  backgroundColor: isMoving ? '#efefef' : '#fafafa',
  display: 'flex', alignItems: 'center', gap: '0.75rem',
+ transition: 'border-color 0.12s, box-shadow 0.12s',
  }}
  >
  <span style={{
