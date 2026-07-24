@@ -3807,6 +3807,9 @@ export default function Home() {
  `No playoffs this year. There's always next season.`,
  ];
  const msg = elimLines[Math.abs(myAbbr.charCodeAt(0) + myAbbr.charCodeAt(1)) % elimLines.length];
+ // A Finals loss ends the season outright — there's no next round to "keep
+ // watching" for, so the footer reads differently than an earlier-round exit.
+ const isFinalsLoss = userElimRound === 4;
  return (
  <div style={{
  position: 'fixed', inset: 0, zIndex: 200,
@@ -3838,11 +3841,11 @@ export default function Home() {
  </div>
  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderTop: '1px solid #f0f0f0', paddingTop: '0.65rem' }}>
  {opponent && <img src={teamLogo(opponent)} alt={opponent} style={{ width: '26px', height: '26px', objectFit: 'contain' }} />}
- {opponent && <div style={{ fontSize: '0.72rem', color: '#777' }}>{TEAM_NAMES[opponent]} advances</div>}
+ {opponent && <div style={{ fontSize: '0.72rem', color: '#777' }}>{isFinalsLoss ? `${TEAM_NAMES[opponent]} wins the championship` : `${TEAM_NAMES[opponent]} advances`}</div>}
  <button
  onClick={() => setElimToastDismissed(true)}
  style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: '700', padding: '4px 12px', borderRadius: '6px', background: '#f5f5f5', border: '1px solid #e0e0e0', cursor: 'pointer', color: '#444' }}
- >Keep watching</button>
+ >{isFinalsLoss ? 'Close' : 'Keep watching'}</button>
  </div>
  </div>
  </div>
