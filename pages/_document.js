@@ -4,6 +4,9 @@ export default function Document() {
   return (
     <Html lang="en">
       <Head>
+        {/* Pin to a light theme regardless of the viewer's OS setting */}
+        <meta name="color-scheme" content="light" />
+
         {/* ── Favicon ── */}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 

@@ -1,2 +1,8 @@
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; padding: 0; }
+
+/* Pin the app to a light theme so rendering is identical regardless of the
+   viewer's OS light/dark setting. Without this the page inherits the browser
+   default canvas, which flips dark on dark-mode systems and breaks the
+   light-assumed card/text colors. */
+html { color-scheme: light; }
+body { margin: 0; padding: 0; background: #ffffff; color: #111111; }
