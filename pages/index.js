@@ -2467,7 +2467,7 @@ export default function Home() {
 
  {/* Player Pool */}
  <div style={{ flex: 1 }}>
- <h2 style={{ marginBottom: '0.5rem', color: '#fff' }}>Available Players</h2>
+ <h2 style={{ marginBottom: '0.4rem', marginTop: 0, color: '#111' }}>Available Players</h2>
  <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
  <input
  type="text"
