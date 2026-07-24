@@ -2408,8 +2408,8 @@ export default function Home() {
 
  {/* My Lineup */}
  <div style={{ minWidth: '280px' }}>
- <h2 style={{ marginBottom: '0.5rem', color: '#fff' }}>My Lineup</h2>
- <p style={{ fontSize: '0.85rem', color: '#aaa', marginBottom: '0.75rem', minHeight: '1.2em' }}>
+ <h2 style={{ marginBottom: '0.4rem', marginTop: 0, color: '#111' }}>My Lineup</h2>
+ <p style={{ fontSize: '0.85rem', color: '#888', marginBottom: '0.75rem', marginTop: 0, minHeight: '1.2em' }}>
  {pendingPlayer
  ? `Place ${pendingPlayer.Name} — click a slot`
  : movingSlot !== null
