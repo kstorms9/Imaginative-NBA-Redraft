@@ -3221,7 +3221,7 @@ export default function Home() {
    const bestIdx = slots.reduce((bi, p, i) => p && (!slots[bi] || p.Overall > slots[bi].Overall) ? i : bi, 0);
    const ts = teamSimStats(slots, (pl) => pl === slots[bestIdx] ? 'star' : 'starter');
    return (
-     <div onClick={() => setExpandedTeam(null)} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+     <div onClick={() => setExpandedTeam(null)} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
        <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', width: '100%', maxWidth: '380px', maxHeight: '82vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', position: 'relative' }}>
          <button onClick={() => setExpandedTeam(null)} style={{ position: 'absolute', top: '0.9rem', right: '1.1rem', fontSize: '1.2rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer', zIndex: 1 }}>×</button>
          <div style={{ background: `linear-gradient(160deg, ${color}22 0%, ${color}0a 60%, transparent 100%)`, padding: '0.95rem 1.3rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.8rem', borderBottom: '1px solid #f0f0f0' }}>
