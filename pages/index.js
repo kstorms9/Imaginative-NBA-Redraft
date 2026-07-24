@@ -2419,13 +2419,8 @@ export default function Home() {
  {LINEUP_LABELS.map((label, i) => {
  const player = myLineup[i];
  const isMoving = movingSlot === i;
- // Every empty slot is a drop target (off-position is allowed with a confirm).
- // Colors stay clear of the position-badge palette (Guard=blue, Forward=orange,
- // Center=green): natural fits show violet, off-position slots a muted gray.
- const activePlayer = pendingPlayer || (movingSlot !== null ? myLineup[movingSlot] : null);
- const isTarget = !player && !isMoving && !!activePlayer;
- const fitsSlot = isTarget && canFillLabel(activePlayer, LINEUP_LABELS[i]);
- const isOffTarget = isTarget && !fitsSlot;
+ // Every empty slot is a drop target — off-position placement is allowed
+ // (with a confirm), so slots don't hint fit/no-fit; they all look the same.
  return (
  <div
  key={i}
@@ -2437,10 +2432,10 @@ export default function Home() {
  }
  }}
  style={{
- border: isMoving ? '2px solid #444' : fitsSlot ? '2px dashed #7c3aed' : isOffTarget ? '2px dashed #b4b4b4' : '1px solid #ccc',
+ border: isMoving ? '2px solid #444' : '1px solid #ccc',
  borderRadius: '8px', padding: '0.6rem 1rem', marginBottom: '0.5rem',
  cursor: 'pointer',
- backgroundColor: isMoving ? '#efefef' : fitsSlot ? '#f5f3ff' : isOffTarget ? '#f4f4f5' : '#fafafa',
+ backgroundColor: isMoving ? '#efefef' : '#fafafa',
  display: 'flex', alignItems: 'center', gap: '0.75rem',
  }}
  >
