@@ -1935,6 +1935,10 @@ export default function Home() {
  0%, 100% { opacity: 1; transform: scale(1); }
  50% { opacity: 0.8; transform: scale(1.04); }
  }
+ @keyframes confettiFall {
+ 0% { transform: translateY(-12vh) rotate(0deg); }
+ 100% { transform: translateY(108vh) rotate(720deg); }
+ }
  @keyframes fadeUp {
  from { opacity: 0; transform: translateY(18px); }
  to { opacity: 1; transform: translateY(0); }
@@ -3849,6 +3853,30 @@ export default function Home() {
  </div>
  );
  })()}
+
+ {/* Confetti — only when the user's own team wins the title */}
+ {champModalOpen && playoffPhase >= 4 && userWon && (
+ <div style={{ position: 'fixed', inset: 0, zIndex: 290, pointerEvents: 'none', overflow: 'hidden' }}>
+ {Array.from({ length: 90 }).map((_, i) => {
+   const palette = [champColor, '#FFD700', '#ffffff', '#FF5A5F', '#4FC3F7', '#69F0AE', '#FF9F1C'];
+   const color = palette[i % palette.length];
+   const left = (i * 41) % 100;               // deterministic spread (stable across renders)
+   const delay = ((i * 7) % 30) / 10;          // 0–3s stagger
+   const dur = 2.8 + ((i * 13) % 22) / 10;     // 2.8–5.0s fall
+   const w = 6 + (i % 5) * 2;
+   const round = i % 3 === 0;
+   return (
+   <span key={i} style={{
+     position: 'absolute', top: 0, left: `${left}%`,
+     width: `${w}px`, height: `${round ? w : Math.round(w * 0.5)}px`,
+     background: color, borderRadius: round ? '50%' : '1px',
+     opacity: 0.9,
+     animation: `confettiFall ${dur}s linear ${delay}s infinite`,
+   }} />
+   );
+ })}
+ </div>
+ )}
 
  {/* Champion modal — front-and-center reveal after Finals */}
  {champModalOpen && playoffPhase >= 4 && (() => {
