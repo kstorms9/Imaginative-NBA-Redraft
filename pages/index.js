@@ -823,9 +823,9 @@ const MatchCard = ({ homeAbbr, awayAbbr, homeSeed, awaySeed, series, scoreVisibl
  const done = scoreVisible && series;
  const hw = done ? series.homeWins : null;
  const aw = done ? series.awayWins : null;
- const P = isFinals ? '6px 10px' : '4px 7px';
- const FS = isFinals ? '0.72rem' : '0.64rem';
- const LOGO = isFinals ? 18 : 14;
+ const P = isFinals ? '7px 11px' : '5px 8px';
+ const FS = isFinals ? '0.78rem' : '0.7rem';
+ const LOGO = isFinals ? 20 : 16;
 
  const cardHasMe = homeAbbr === myAbbr || awayAbbr === myAbbr;
 
@@ -863,7 +863,7 @@ const MatchCard = ({ homeAbbr, awayAbbr, homeSeed, awaySeed, series, scoreVisibl
  return (
    <div style={{
      background: '#fff', borderRadius: '7px', overflow: 'hidden',
-     width: isFinals ? '148px' : '122px',
+     width: isFinals ? '176px' : '134px',
      border: cardHasMe ? `1.5px solid ${myTeamColor}55` : '1px solid #e5e5e5',
      boxShadow: cardHasMe
        ? `0 0 0 2px ${myTeamColor}33, 0 2px 8px ${myTeamColor}22`
@@ -3640,7 +3640,7 @@ export default function Home() {
 
  {/* Conference + round labels (desktop fan only) */}
  {!isMobile && (() => {
- const colW = 124, finW = 150, gap = 6;
+ const colW = 134, finW = 176, gap = 6;
  const sideW = colW * 3 + gap * 2;
  const totalW = sideW * 2 + finW + gap * 2;
  return (
@@ -3672,7 +3672,7 @@ export default function Home() {
  <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start', justifyContent: 'center' }}>
 
  {/* West R1 */}
- <BCol width={124} cards={wR1d.map((s, i) => (
+ <BCol width={134} cards={wR1d.map((s, i) => (
  <MatchCard key={i}
  homeAbbr={s.home} awayAbbr={s.away}
  homeSeed={wSeedOf[s.home]} awaySeed={wSeedOf[s.away]}
@@ -3682,7 +3682,7 @@ export default function Home() {
  ))} />
 
  {/* West Semis */}
- <BCol width={124} cards={[wR2[0], wR2[1]].map((s, i) => (
+ <BCol width={134} cards={[wR2[0], wR2[1]].map((s, i) => (
  <MatchCard key={i}
  homeAbbr={show(s.home, 1)} awayAbbr={show(s.away, 1)}
  homeSeed={wSeedOf[s.home]} awaySeed={wSeedOf[s.away]}
@@ -3692,7 +3692,7 @@ export default function Home() {
  ))} />
 
  {/* West CF */}
- <BCol width={124} cards={[
+ <BCol width={134} cards={[
  <MatchCard
  homeAbbr={show(wCF.home, 2)} awayAbbr={show(wCF.away, 2)}
  homeSeed={wSeedOf[wCF.home]} awaySeed={wSeedOf[wCF.away]}
@@ -3702,7 +3702,7 @@ export default function Home() {
  ]} />
 
  {/* NBA Finals (center) */}
- <BCol width={150} cards={[
+ <BCol width={176} cards={[
  <MatchCard
  homeAbbr={show(finals.home, 3)} awayAbbr={show(finals.away, 3)}
  homeSeed={seedOf(finals.home)} awaySeed={seedOf(finals.away)}
@@ -3712,7 +3712,7 @@ export default function Home() {
  ]} />
 
  {/* East CF */}
- <BCol width={124} cards={[
+ <BCol width={134} cards={[
  <MatchCard
  homeAbbr={show(eCF.home, 2)} awayAbbr={show(eCF.away, 2)}
  homeSeed={eSeedOf[eCF.home]} awaySeed={eSeedOf[eCF.away]}
@@ -3722,7 +3722,7 @@ export default function Home() {
  ]} />
 
  {/* East Semis */}
- <BCol width={124} cards={[eR2[0], eR2[1]].map((s, i) => (
+ <BCol width={134} cards={[eR2[0], eR2[1]].map((s, i) => (
  <MatchCard key={i}
  homeAbbr={show(s.home, 1)} awayAbbr={show(s.away, 1)}
  homeSeed={eSeedOf[s.home]} awaySeed={eSeedOf[s.away]}
@@ -3732,7 +3732,7 @@ export default function Home() {
  ))} />
 
  {/* East R1 */}
- <BCol width={124} cards={eR1d.map((s, i) => (
+ <BCol width={134} cards={eR1d.map((s, i) => (
  <MatchCard key={i}
  homeAbbr={s.home} awayAbbr={s.away}
  homeSeed={eSeedOf[s.home]} awaySeed={eSeedOf[s.away]}
