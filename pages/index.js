@@ -1001,11 +1001,60 @@ export default function Home() {
 
  const draftBoardRef = useRef(null);
  const userCardRef = useRef(null);
- const allPlayersRef = useRef([]); // original full player list for multiplayer rebuilds
+ const allPlayersRef = useRef([]); // original full player list, for rebuilding the pool on a new draft
  const prevLobbyStatusRef = useRef(null); // detect lobby status transitions in the listener
  const aiTickRef = useRef(null);     // latest "write next AI pick" action, driven by a worker metronome
  const lastAiPickRef = useRef(-1);   // highest pick index the host has written (dedupe vs Firebase lag)
  const writtenNamesRef = useRef(new Set()); // player names the host wrote but Firebase may not reflect yet (dedupe by player)
+
+ // ── Draft/season state reset ──────────────────────────────────────────────────
+ // Single source of truth for "throw away the current draft and everything
+ // downstream of it". Every path that leaves or restarts a draft calls this —
+ // leaveLobby, the lobby status transitions, resetGame, solo team selection, and
+ // the multiplayer draft init. Keeping one list is the point: previously each
+ // site maintained its own subset, so state nobody remembered to clear (AI
+ // rosters, draftTurn) leaked into the next draft.
+ //
+ // Deliberately NOT reset here, because it varies by caller:
+ //   userTeamIndex / draftOrder / baseDraftOrder / sessionDraftOrder — who you
+ //   are and the pick order; simSalt — shared across a multiplayer lobby;
+ //   gameMode / lobby* — navigation. Callers handle those themselves.
+ // Never reset: seasonHistory, customHeadshots, username — these persist.
+ const clearDraftAndSeason = () => {
+   // Draft + roster
+   setAiTeams(Array.from({ length: 30 }, () => []));
+   setAiTendencies([]);
+   setMyLineup(Array(5).fill(null));
+   setPlayers(allPlayersRef.current.length ? [...allPlayersRef.current] : []);
+   setCurrentPick(0);
+   setDraftTurn(1);
+   setDraftReady(false);
+   setDraftCountdown(null);
+   setDraftPaused(false);
+   setTimerEnabled(false);
+   setTimeLeft(30);
+   setPickingPhase(false);
+   setPendingPlayer(null);
+   setMovingSlot(null);
+   setPosConfirm(null);
+   setExpandedTeam(null);
+   setCategoryFilter('All');
+   setSearchTerm('');
+   // Season + results
+   setProjections([]);
+   setShowStandings(false);
+   setShowSummary(false);
+   setShowPlayoffs(false);
+   setPlayoffData(null);
+   setPlayoffPhase(0);
+   setPlayoffAnimating(false);
+   setElimToastDismissed(false);
+   setChampModalOpen(false);
+   setChampModalDismissed(false);
+   setHistorySaved(false);
+   setSharePreviewUrl(null);
+   setShareGenerating(false);
+ };
 
  // ── Lobby helpers ─────────────────────────────────────────────────────────────
  const genLobbyCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -1095,10 +1144,8 @@ export default function Home() {
    setLobbyCode(null); setLobbyPlayerId(null); setLobbyData(null);
    setLobbyScreen(null); setLobbyError('');
    // Reset all in-game state so the user returns to a clean home screen
-   setUserTeamIndex(null); setDraftReady(false); setDraftCountdown(null); setTimerEnabled(false); setDraftPaused(false);
-   setShowSummary(false); setShowStandings(false); setShowPlayoffs(false);
-   setProjections([]); setPlayoffData(null); setPlayoffPhase(0);
-   setChampModalOpen(false); setChampModalDismissed(false); setElimToastDismissed(false);
+   clearDraftAndSeason();
+   setUserTeamIndex(null); setDraftOrder([]); setBaseDraftOrder([]);
    setGameMode(null);
    if (code && pid) {
      if (isHost) {
@@ -1121,8 +1168,8 @@ export default function Home() {
        if (data.status === 'disbanded') {
          setLobbyCode(null); setLobbyPlayerId(null); setLobbyData(null);
          setLobbyScreen(null); setLobbyError('');
+         clearDraftAndSeason();
          setUserTeamIndex(null); setDraftOrder([]); setBaseDraftOrder([]);
-         setCurrentPick(0); setDraftReady(false); setProjections([]);
          setGameMode(null);
          return;
        }
@@ -1133,12 +1180,8 @@ export default function Home() {
        const prevStatus = prevLobbyStatusRef.current;
        prevLobbyStatusRef.current = data.status;
        if (data.status === 'team_selection' && prevStatus !== 'team_selection') {
+         clearDraftAndSeason();
          setUserTeamIndex(null);
-         setDraftReady(false);
-         setDraftCountdown(null);
-         setShowSummary(false); setShowStandings(false); setShowPlayoffs(false);
-         setPlayoffData(null); setPlayoffPhase(0); setProjections([]);
-         setChampModalOpen(false); setChampModalDismissed(false); setElimToastDismissed(false);
        }
        // Screen navigation is independent per user — no phase/panel syncing.
        // Results stay identical across clients via the shared simSalt.
@@ -1165,11 +1208,8 @@ export default function Home() {
        // Reset unconditionally: setState to the same value is a no-op in React,
        // and reading userTeamIndex/draftReady here would be a stale closure.
        if (data.status === 'waiting') {
+         clearDraftAndSeason();
          setUserTeamIndex(null);
-         setDraftReady(false);
-         setShowSummary(false); setShowStandings(false); setShowPlayoffs(false);
-         setPlayoffData(null); setPlayoffPhase(0); setProjections([]);
-         setChampModalOpen(false); setChampModalDismissed(false);
          setLobbyScreen('waiting');
        }
      }
@@ -1177,37 +1217,14 @@ export default function Home() {
    return () => unsub();
  }, [lobbyCode]);
 
+ // "Play Again" — a fresh draft with a new pick order and new sim results.
  const resetGame = () => {
- setMyLineup(Array(5).fill(null));
- setPendingPlayer(null);
- setMovingSlot(null);
- setDraftTurn(1);
- setPickingPhase(false);
- setShowStandings(false);
- setShowSummary(false);
- setProjections([]);
- setShowPlayoffs(false);
- setPlayoffData(null);
- setPlayoffPhase(0);
- setPlayoffAnimating(false);
-
- setElimToastDismissed(false);
- setChampModalOpen(false);
- setChampModalDismissed(false);
- setExpandedTeam(null);
- setShowPlayoffs(false);
- setAiTeams(Array.from({ length: 30 }, () => []));
- setAiTendencies([]);
+ clearDraftAndSeason();
  setUserTeamIndex(null);
- setDraftReady(false);
  setDraftOrder([]);
- setCurrentPick(0);
  setBaseDraftOrder([]);
  setSessionDraftOrder(generateSnakeDraftOrder());
- setCategoryFilter('All');
- setSearchTerm('');
  setSimSalt(Math.floor(Math.random() * 1_000_000));
- setTimeLeft(30);
  loadPlayers();
  };
 
@@ -1262,13 +1279,15 @@ export default function Home() {
  }, [categoryFilter, players, searchTerm]);
 
  const handleTeamSelection = (teamIndex) => {
+ // Drop anything left over from a previous draft. Without this, returning here
+ // (MY 5 pill, or "back to team selection") leaves the old AI picks on the
+ // board and those players missing from the pool.
+ clearDraftAndSeason();
  // Always use the session-fixed draft order — only changes on refresh or Play Again
  setBaseDraftOrder(sessionDraftOrder.baseOrder);
  setDraftOrder(sessionDraftOrder.fullOrder);
  setUserTeamIndex(teamIndex);
- setDraftReady(false);
  setAiTendencies(generateTendencies());
- setHistorySaved(false);
  };
 
  // AI draft loop (solo only)
@@ -1326,6 +1345,10 @@ export default function Home() {
 
  const myRoster = myLineup.filter(Boolean);
  const draftFinished = draftOrder.length > 0 && currentPick >= draftOrder.length;
+ // The draft is actually running — picks can be made, teams can be "on the clock".
+ // draftReady alone is NOT enough: in solo you sit on the board with draftReady
+ // true and draftCountdown non-null until you hit Start Draft in the header.
+ const draftLive = draftReady && draftCountdown === null;
 
  // Sim Draft — auto-completes entire remaining draft instantly
  const simEntireDraft = () => {
@@ -1543,23 +1566,7 @@ export default function Home() {
    if (gameMode !== 'multiplayer' || lobbyData?.status !== 'drafting') return;
    if (draftReady) return; // already initialized
    // Reset any stale roster + season/playoff state from a previous game
-   setAiTeams(Array.from({ length: 30 }, () => []));
-   setMyLineup([null, null, null, null, null]);
-   setPlayers(allPlayersRef.current.length ? [...allPlayersRef.current] : []);
-   setCurrentPick(0);
-   setPendingPlayer(null);
-   setMovingSlot(null);
-   setPickingPhase(false);
-   setShowSummary(false);
-   setShowStandings(false);
-   setShowPlayoffs(false);
-   setProjections([]);
-   setPlayoffData(null);
-   setPlayoffPhase(0);
-   setChampModalOpen(false);
-   setChampModalDismissed(false);
-   setElimToastDismissed(false);
-   setHistorySaved(false);
+   clearDraftAndSeason();
    setDraftOrder(lobbyData.fullOrder || []);
    setBaseDraftOrder(lobbyData.draftOrder || []);
    setAiTendencies(lobbyData.aiTendencies || generateTendencies());
@@ -1724,7 +1731,7 @@ export default function Home() {
 
  // Click player in pool
  const handlePoolClick = (player) => {
- if (draftCountdown !== null) return; // draft hasn't started yet
+ if (!draftLive) return; // draft hasn't started yet
  if (draftTurn !== 0 || myRoster.length >= 5) return;
  setMovingSlot(null);
  setPendingPlayer((prev) => (prev?.Name === player.Name ? null : player));
@@ -1732,7 +1739,7 @@ export default function Home() {
 
  // Click a lineup slot
  const handleSlotClick = (slotIndex) => {
- if (draftCountdown !== null) return; // draft hasn't started yet
+ if (!draftLive) return; // draft hasn't started yet
  if (draftTurn !== 0) return;
 
  // Place pending player from pool — only into empty slots
@@ -2379,7 +2386,7 @@ export default function Home() {
  {/* Buttons */}
  <div style={{ display: 'flex', gap: '0.6rem' }}>
  <button
- onClick={() => { setUserTeamIndex(null); setDraftOrder([]); setBaseDraftOrder([]); setDraftReady(false); }}
+ onClick={() => { clearDraftAndSeason(); setUserTeamIndex(null); setDraftOrder([]); setBaseDraftOrder([]); }}
  style={{ fontSize: '0.8rem', fontWeight: '700', padding: '0.7rem 1rem', borderRadius: '10px', border: '1px solid #e2e2e2', background: '#fff', color: '#666', cursor: 'pointer', flexShrink: 0 }}
  >
  ← Change
@@ -2628,7 +2635,7 @@ export default function Home() {
  const totalPicks = draftOrder.length;
  const round = totalPicks > 0 ? Math.floor(currentPick / 30) + 1 : 1;
  const pickInRound = (currentPick % 30) + 1;
- const onClock = draftTurn === 0 && !draftFinished;
+ const onClock = draftLive && draftTurn === 0 && !draftFinished;
  return (
  <>
  {/* Round / pick counter */}
@@ -2705,7 +2712,7 @@ export default function Home() {
  padding: '0.25rem 0.4rem',
  backgroundColor: isUser ? `${teamColor}22` : isOtherHuman ? `${teamColor}12` : `${teamColor}08`,
  boxShadow: isUser
-   ? (draftTurn === 0 && !pickingPhase ? `0 0 0 2px ${teamColor}, 0 4px 18px ${teamColor}66` : `0 2px 12px ${teamColor}44`)
+   ? (draftLive && draftTurn === 0 && !pickingPhase ? `0 0 0 2px ${teamColor}, 0 4px 18px ${teamColor}66` : `0 2px 12px ${teamColor}44`)
    : 'none',
  height: '108px',
  overflow: 'hidden',
@@ -2731,7 +2738,7 @@ export default function Home() {
  </span>
  {isUser && <span style={{ fontSize: '0.48rem', fontWeight: '900', color: '#fff', background: teamColor, borderRadius: '3px', padding: '1px 5px', letterSpacing: '0.05em' }}>YOU</span>}
  {isOtherHuman && <span style={{ fontSize: '0.48rem', fontWeight: '800', color: teamColor, background: `${teamColor}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em' }}>{Object.values(lobbyData?.players || {}).find(p => p.teamIndex === teamIndex)?.name || 'Player'}</span>}
- {isUser && draftTurn === 0 && !pickingPhase && (
+ {isUser && draftLive && draftTurn === 0 && !pickingPhase && (
  <button
  onClick={() => setPickingPhase(true)}
  style={{
