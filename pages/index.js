@@ -474,19 +474,19 @@ const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simSt
   if (inPlayoffs && confSeed <= 2) {
     const line1 = starFlavor
       ? sp([
-          `${star.Name} ${starFlavor}, and ${teamName} rode that all the way to the ${ordinal} seed.`,
-          `${teamName} had the ${ordinal}-best record in the conference. ${star.Name} ${starFlavor}.`,
+          `${star.Name} ${starFlavor}, and the ${teamName} rode that all the way to the ${ordinal} seed.`,
+          `The ${teamName} had the ${ordinal}-best record in the conference. ${star.Name} ${starFlavor}.`,
           `All season, ${sn} ${starFlavor}. ${wins} wins doesn't happen by accident.`,
-          `${sn} ${starFlavor}. ${teamName} built a ${wins}-win season around that.`,
+          `${sn} ${starFlavor}. The ${teamName} built a ${wins}-win season around that.`,
           `The ${ordinal} seed. ${wins} wins. ${sn} ${starFlavor} from start to finish.`,
         ], 1)
       : sp([
-          `${star.Name} averaged ${pts} points, ${reb} rebounds, and ${ast} assists. ${teamName} won ${wins} games. Hard to argue with that.`,
+          `${star.Name} averaged ${pts} points, ${reb} rebounds, and ${ast} assists. The ${teamName} won ${wins} games. Hard to argue with that.`,
           `${wins} wins and the ${ordinal} seed. ${sn} was the best player on one of the best teams in the conference.`,
-          `${teamName} finished ${wins}-${losses} with ${sn} putting up ${pts} a night. That's not a coincidence.`,
+          `The ${teamName} finished ${wins}-${losses} with ${sn} putting up ${pts} a night. That's not a coincidence.`,
           `${sn} gave them everything — ${pts} points, ${reb} boards, ${ast} assists. ${wins}-${losses} is what that looks like.`,
           `The ${ordinal} seed. ${wins} wins. ${sn} was locked in all season and didn't let up.`,
-          `${pts}/${reb}/${ast} from ${sn} every night. ${teamName} made it look easy on the way to ${wins} wins.`,
+          `${pts}/${reb}/${ast} from ${sn} every night. The ${teamName} made it look easy on the way to ${wins} wins.`,
         ], 1);
     const line2 = hasCoStar && second
       ? sp([
@@ -510,17 +510,17 @@ const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simSt
   if (inPlayoffs && confSeed <= 5) {
     const line1 = starFlavor
       ? sp([
-          `${star.Name} ${starFlavor}, and ${teamName} finished ${wins}-${losses} off the back of it.`,
-          `${teamName} earned the ${ordinal} seed. ${sn} ${starFlavor}.`,
+          `${star.Name} ${starFlavor}, and the ${teamName} finished ${wins}-${losses} off the back of it.`,
+          `The ${teamName} earned the ${ordinal} seed. ${sn} ${starFlavor}.`,
           `${sn} ${starFlavor} all year. A ${wins}-win season and a playoff spot to show for it.`,
           `The ${ordinal} seed. ${wins} wins. A lot of that came from ${sn}, who ${starFlavor}.`,
           `${wins}-${losses} and a playoff berth. ${sn} ${starFlavor}, and it showed up in the standings.`,
         ], 1)
       : sp([
           `${wins}-${losses} and the ${ordinal} seed. ${sn} averaged ${pts} points and was the engine all year.`,
-          `${star.Name} put up ${pts} points, ${reb} rebounds, and ${ast} assists a night. ${teamName} won ${wins} games. That's the formula.`,
+          `${star.Name} put up ${pts} points, ${reb} rebounds, and ${ast} assists a night. The ${teamName} won ${wins} games. That's the formula.`,
           `${sn} was the best player on a playoff team. ${wins} wins, ${ordinal} seed — they earned it.`,
-          `${teamName} built around ${sn} and finished ${wins}-${losses}. It worked exactly as planned.`,
+          `The ${teamName} built around ${sn} and finished ${wins}-${losses}. It worked exactly as planned.`,
           `${wins} wins. ${sn} led the team in every important category and kept them in the fight all year.`,
           `${pts}/${reb}/${ast} from ${sn} on most nights. The ${ordinal} seed feels right.`,
         ], 1);
@@ -540,12 +540,12 @@ const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simSt
   if (inPlayoffs) {
     const line1 = sp([
       `${wins}-${losses} and the ${ordinal} seed. They're in the playoffs — that's all that matters right now.`,
-      `${teamName} scraped into the postseason at ${wins}-${losses}. The ${ordinal} seed isn't ideal, but it's a spot.`,
+      `The ${teamName} scraped into the postseason at ${wins}-${losses}. The ${ordinal} seed isn't ideal, but it's a spot.`,
       `${wins} wins was enough to sneak in as the ${ordinal} seed. It wasn't a pretty regular season.`,
       `${ordinal} seed. ${wins}-${losses}. ${sn} kept this team afloat long enough to qualify.`,
       `They got in. ${wins} wins, ${ordinal} seed. Nobody is expecting much from them, which might be exactly the point.`,
       `${wins}-${losses} doesn't scare anyone, but they're in. The ${ordinal} seed means a tough draw, though.`,
-      `${teamName} did just enough — ${wins} wins, ${ordinal} seed. The playoffs are a different story.`,
+      `The ${teamName} did just enough — ${wins} wins, ${ordinal} seed. The playoffs are a different story.`,
     ], 1);
     const line2 = starFlavor
       ? sp([
@@ -567,11 +567,11 @@ const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simSt
   if (wins >= 40) {
     const line1 = sp([
       `${wins}-${losses} and no playoffs. That's a frustrating way to end a season.`,
-      `${teamName} won ${wins} games and still couldn't get in. The conference was brutal this year.`,
+      `The ${teamName} won ${wins} games and still couldn't get in. The conference was brutal this year.`,
       `${wins} wins and sitting at home in April. It stings more than the record suggests.`,
       `They finished ${wins}-${losses} and just missed the cut. One or two more wins and this is a very different conversation.`,
       `${wins}-${losses}. They were close, but the playoffs didn't care.`,
-      `${teamName} put together a ${wins}-win season and had nothing to show for it. That's a tough pill.`,
+      `The ${teamName} put together a ${wins}-win season and had nothing to show for it. That's a tough pill.`,
       `${wins} wins in any other year probably gets you in. This year, it wasn't enough.`,
     ], 1);
     const line2 = starFlavor
@@ -594,11 +594,11 @@ const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simSt
   if (wins >= 30) {
     const line1 = sp([
       `${wins}-${losses}. Not bad enough to fully rebuild, not good enough to matter. Stuck in the middle.`,
-      `${teamName} finished ${wins}-${losses} and missed the playoffs by a comfortable margin.`,
+      `The ${teamName} finished ${wins}-${losses} and missed the playoffs by a comfortable margin.`,
       `${wins} wins. They were never really in the conversation this year.`,
       `A ${wins}-win season shows exactly where this team stands. They're not there yet.`,
       `${wins}-${losses}. The gap between this roster and a playoff spot is real and getting harder to ignore.`,
-      `${teamName} had a quietly forgettable regular season. ${wins} wins and nothing to chase.`,
+      `The ${teamName} had a quietly forgettable regular season. ${wins} wins and nothing to chase.`,
       `${wins} wins is fine. It's also not good enough, and everyone in that locker room knows it.`,
     ], 1);
     const line2 = sp([
@@ -616,12 +616,12 @@ const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simSt
   // Bottom of the league
   const line1 = sp([
     `${wins}-${losses}. The record doesn't lie.`,
-    `${teamName} won ${wins} games. That's a difficult number to dress up.`,
+    `The ${teamName} won ${wins} games. That's a difficult number to dress up.`,
     `${wins} wins. This team wasn't competitive on most nights.`,
     `${wins}-${losses}, and it felt that way most of the season. Real changes are needed.`,
     `A ${wins}-win season is hard to spin. There's a lot of work ahead.`,
     `${wins}-${losses}. The gap between this roster and a playoff team is significant.`,
-    `${teamName} had a rough one. ${wins} wins doesn't tell the whole story, but it tells enough.`,
+    `The ${teamName} had a rough one. ${wins} wins doesn't tell the whole story, but it tells enough.`,
   ], 1);
   const line2 = sp([
     `A high lottery pick is the most valuable asset on this roster heading into next year.`,
