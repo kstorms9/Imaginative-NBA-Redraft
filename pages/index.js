@@ -2128,56 +2128,82 @@ export default function Home() {
 
  {/* Multiplayer Team Selection */}
  {gameMode === 'multiplayer' && lobbyData?.status === 'team_selection' && userTeamIndex === null && (
-   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', overflowY: 'auto', padding: '1.5rem' }}>
-     <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-       <div style={{ marginBottom: '1rem', background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)', borderRadius: '10px', padding: '0.55rem 1rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-         <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0 }}><span style={{ fontSize: '0.78rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
-         <div style={{ width: '1px', height: '16px', background: 'rgba(255,255,255,0.25)', flexShrink: 0 }} />
-         <span className="sel-title" style={{ fontSize: '0.78rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.01em', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Pick Your Team</span>
-         <span className="sel-sub" style={{ fontSize: '0.6rem', color: 'rgba(255,255,255,0.6)', fontWeight: '600' }}>Multiplayer · Snake Draft</span>
-         {/* Show who picked what */}
-         <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-           {Object.values(lobbyData.players || {}).map((p, i) => (
-             <div key={i} style={{ fontSize: '0.6rem', fontWeight: '800', color: p.teamIndex >= 0 ? '#fff' : 'rgba(255,255,255,0.5)', background: p.teamIndex >= 0 ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)', borderRadius: '12px', padding: '2px 8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: p.teamIndex >= 0 ? '#4f4' : 'rgba(255,255,255,0.3)', flexShrink: 0, display: 'inline-block' }} />
-               {p.name}{p.teamIndex >= 0 ? ' ✓' : ''}
-             </div>
-           ))}
-         </div>
+   <>
+     <div className="results-header" style={{
+       marginBottom: '1.5rem', background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
+       borderRadius: '14px', padding: '1.1rem 1.4rem', display: 'flex', alignItems: 'center', gap: '1rem',
+       position: 'relative', overflow: 'hidden', boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
+     }}>
+       <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
+       <button onClick={leaveLobby} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
+       <div style={{ flex: 1, minWidth: 0 }}>
+         <div className="sel-sub" style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Multiplayer · Snake Draft</div>
+         <div className="sel-title" style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Pick Your Team</div>
        </div>
-       {(() => {
-         const takenIndexes = new Set(Object.entries(lobbyData.players || {}).filter(([pid, p]) => p.teamIndex >= 0 && pid !== lobbyPlayerId).map(([, p]) => p.teamIndex));
-         const myPick = lobbyData.players?.[lobbyPlayerId]?.teamIndex;
-         return (
-           <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem' }}>
-             {teamAbbreviations.map((abbr, index) => {
-               const color = TEAM_COLORS[abbr] || '#888';
-               const taken = takenIndexes.has(index);
-               const mine = myPick === index;
-               const takenByName = taken ? Object.values(lobbyData.players || {}).find(p => p.teamIndex === index)?.name : null;
-               return (
-                 <div key={index}
-                   className={(!taken && !mine) ? 'team-tile-mp' : undefined}
-                   onClick={() => {
-                     if (taken || mine) return;
-                     update(ref(db, `lobbies/${lobbyCode}/players/${lobbyPlayerId}`), { teamIndex: index });
-                     setUserTeamIndex(index);
-                     setAiTendencies(generateTendencies());
-                     setHistorySaved(false);
-                   }}
-                   style={{ background: mine ? `${color}22` : taken ? '#f5f5f5' : '#fff', border: mine ? `2px solid ${color}` : taken ? '2px solid #eee' : '2px solid #e8e8e8', borderRadius: '12px', padding: '1rem 0.5rem 0.75rem', textAlign: 'center', cursor: taken ? 'not-allowed' : 'pointer', opacity: taken ? 0.45 : 1, position: 'relative', transition: 'all 0.15s', '--hc': color, '--hsh': `${color}33` }}>
-                   {taken && <div style={{ position: 'absolute', top: '6px', right: '6px', fontSize: '0.48rem', fontWeight: '800', color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{takenByName}</div>}
-                   {mine && <div style={{ position: 'absolute', top: '6px', right: '6px', fontSize: '0.48rem', fontWeight: '800', color, textTransform: 'uppercase', letterSpacing: '0.06em' }}>YOU</div>}
-                   <img src={teamLogo(abbr)} alt={abbr} style={{ width: '52px', height: '52px', objectFit: 'contain', marginBottom: '0.4rem', filter: taken ? 'grayscale(1)' : 'none' }} />
-                   <div style={{ fontSize: '0.58rem', fontWeight: '800', color: taken ? '#bbb' : '#333', letterSpacing: '0.02em', lineHeight: 1.2 }}>{TEAM_NAMES[abbr]}</div>
-                 </div>
-               );
-             })}
-           </div>
-         );
-       })()}
+       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
+         {(() => {
+           const rings = seasonHistory.filter(r => r.userWon).length;
+           return (
+             <button onClick={() => setShowTitlesModal(true)} title="View your championships" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${rings > 0 ? 'rgba(200,168,75,0.6)' : 'rgba(255,255,255,0.35)'}`, background: rings > 0 ? 'rgba(200,168,75,0.22)' : 'rgba(0,0,0,0.18)', whiteSpace: 'nowrap' }}>
+               <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings}</span>
+               <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings === 1 ? 'Title' : 'Titles'}</span>
+             </button>
+           );
+         })()}
+         {username && (
+           <button onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
+         )}
+       </div>
      </div>
-   </div>
+     {/* Who's picked what */}
+     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '1rem' }}>
+       {Object.values(lobbyData.players || {}).map((p, i) => (
+         <div key={i} style={{ fontSize: '0.66rem', fontWeight: '800', color: p.teamIndex >= 0 ? '#333' : '#aaa', background: p.teamIndex >= 0 ? '#f0f0f0' : '#fafafa', border: '1px solid #e5e5e5', borderRadius: '20px', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+           <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: p.teamIndex >= 0 ? '#3ba55c' : '#ccc', flexShrink: 0, display: 'inline-block' }} />
+           {p.name}{p.teamIndex >= 0 ? ' ✓' : ''}
+         </div>
+       ))}
+     </div>
+     {(() => {
+       const takenIndexes = new Set(Object.entries(lobbyData.players || {}).filter(([pid, p]) => p.teamIndex >= 0 && pid !== lobbyPlayerId).map(([, p]) => p.teamIndex));
+       const myPick = lobbyData.players?.[lobbyPlayerId]?.teamIndex;
+       return (
+         <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem' }}>
+           {teamAbbreviations.map((abbr, index) => {
+             const color = TEAM_COLORS[abbr] || '#888';
+             const taken = takenIndexes.has(index);
+             const mine = myPick === index;
+             const takenByName = taken ? Object.values(lobbyData.players || {}).find(p => p.teamIndex === index)?.name : null;
+             return (
+               <div key={index}
+                 className={(!taken && !mine) ? 'team-tile-solo' : undefined}
+                 onClick={() => {
+                   if (taken || mine) return;
+                   update(ref(db, `lobbies/${lobbyCode}/players/${lobbyPlayerId}`), { teamIndex: index });
+                   setUserTeamIndex(index);
+                   setAiTendencies(generateTendencies());
+                   setHistorySaved(false);
+                 }}
+                 style={{
+                   background: mine ? `${color}22` : taken ? '#f5f5f5' : `linear-gradient(160deg, ${color}18 0%, #fff 60%)`,
+                   border: mine ? `2px solid ${color}` : taken ? '1px solid #eee' : `1px solid ${color}33`,
+                   borderRadius: '10px', padding: '0.85rem 0.5rem 0.65rem', textAlign: 'center',
+                   cursor: taken ? 'not-allowed' : 'pointer', opacity: taken ? 0.45 : 1, position: 'relative',
+                   transition: 'transform 0.15s, box-shadow 0.15s',
+                   boxShadow: taken ? 'none' : `0 2px 8px ${color}18`,
+                   '--hsh': `${color}44`,
+                 }}>
+                 {taken && <div style={{ position: 'absolute', top: '6px', right: '6px', fontSize: '0.48rem', fontWeight: '800', color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{takenByName}</div>}
+                 {mine && <div style={{ position: 'absolute', top: '6px', right: '6px', fontSize: '0.48rem', fontWeight: '800', color, textTransform: 'uppercase', letterSpacing: '0.06em' }}>YOU</div>}
+                 <img src={teamLogo(abbr)} alt={abbr} style={{ width: '52px', height: '52px', objectFit: 'contain', marginBottom: '0.4rem', filter: taken ? 'grayscale(1)' : 'none' }} />
+                 <div style={{ fontSize: '0.62rem', fontWeight: '700', color: taken ? '#bbb' : '#111', letterSpacing: '0.04em', textTransform: 'uppercase' }}>{TEAM_NAMES[abbr]}</div>
+               </div>
+             );
+           })}
+         </div>
+       );
+     })()}
+   </>
  )}
 
  {/* Multiplayer: after you picked a team, wait for others + host starts draft.
