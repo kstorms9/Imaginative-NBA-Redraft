@@ -2,10 +2,62 @@
   "rules": {
     ".read": false,
     ".write": false,
+
     "lobbies": {
       "$code": {
-        ".read": true,
-        ".write": true
+        ".read": "$code.matches(/^[A-Z0-9]{6}$/)",
+
+        // Create: createdAt must be the server clock (the client writes
+        // serverTimestamp()), so a skewed or malicious clock cannot mint a
+        // lobby that never expires.
+        // Update: only while the lobby is inside its 12h window.
+        // Delete: only once expired, so a cleanup job can reclaim the space.
+        ".write": "$code.matches(/^[A-Z0-9]{6}$/) && (!data.exists() ? (newData.child('createdAt').val() <= now && newData.child('createdAt').val() > now - 60000) : (newData.exists() ? data.child('createdAt').val() > now - 43200000 : data.child('createdAt').val() <= now - 43200000))",
+
+        ".validate": "newData.hasChildren(['host', 'status', 'createdAt'])",
+
+        "host":        { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "status":      { ".validate": "newData.isString() && newData.val().matches(/^(waiting|team_selection|drafting|disbanded)$/)" },
+        "createdAt":   { ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val())" },
+        "simSalt":     { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1000000" },
+        "currentPick": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 150" },
+
+        "draftOrder":   { "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 30" } },
+        "fullOrder":    { "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 30" } },
+        "humanTeams":   { "$i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 30" } },
+        "aiTendencies": { "$i": { ".validate": "newData.isString() && newData.val().length <= 16" } },
+
+        "players": {
+          ".validate": "newData.numChildren() <= 4",
+          "$pid": {
+            ".validate": "newData.hasChildren(['name', 'teamIndex'])",
+            "name":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+            "teamIndex": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() < 30" },
+            "ready":     { ".validate": "newData.isBoolean()" },
+            "online":    { ".validate": "newData.isBoolean()" },
+            "$other":    { ".validate": false }
+          }
+        },
+
+        "picks": {
+          "$i": {
+            ".validate": "newData.hasChildren(['teamIndex', 'playerName'])",
+            "teamIndex":  { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 30" },
+            "playerName": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60" },
+            "slotIndex":  { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5" },
+            "auto":       { ".validate": "newData.isBoolean()" },
+            "$other":     { ".validate": false }
+          }
+        },
+
+        "rematch": { "$pid": { ".validate": "newData.isBoolean()" } },
+
+        "playoffPhase":  { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5" },
+        "showPlayoffs":  { ".validate": "newData.isBoolean()" },
+        "showStandings": { ".validate": "newData.isBoolean()" },
+        "showSummary":   { ".validate": "newData.isBoolean()" },
+
+        "$other": { ".validate": false }
       }
     }
   }

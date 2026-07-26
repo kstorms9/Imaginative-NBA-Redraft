@@ -5,7 +5,7 @@ import { getHeadshotUrl } from '../lib/playerHeadshots';
 import { getCollegeStats } from '../lib/collegeStats';
 import { downloadShareCard, copyShareCard, generateShareCard } from '../lib/shareCard';
 import { db } from '../lib/firebase';
-import { ref, set, get, onValue, update, push, remove, onDisconnect } from 'firebase/database';
+import { ref, set, get, onValue, update, push, remove, onDisconnect, serverTimestamp } from 'firebase/database';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -296,7 +296,6 @@ const generatePlayoffMomentum = (abbrs, salt = 0) => {
 };
 
 // ── Team narrative generator ──────────────────────────────────────────────────
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 // Player-specific flavor — things a real fan would say
 const PLAYER_FLAVOR = {
@@ -460,6 +459,10 @@ const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simSt
   const hasCoStar = second && (starOvr - second.Overall) < 8;
   const inPlayoffs = confSeed > 0 && confSeed <= 8;
   const ordinal    = ['','1st','2nd','3rd','4th','5th','6th','7th','8th'][confSeed] || `${confSeed}th`;
+  // The 1 seed reads badly as an ordinal — "the 1st seed", "the 1st-best record".
+  // Only the confSeed <= 2 branch below can ever see seed 1.
+  const seedName   = confSeed === 1 ? 'top' : ordinal;
+  const recordRank = confSeed === 1 ? 'the best record' : `the ${ordinal}-best record`;
 
   // Include salt so text varies across sims even with the same lineup + wins
   const seed  = _nameHash(star.Name + String(wins * 17 + finish * 31 + salt * 7));
@@ -474,18 +477,18 @@ const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simSt
   if (inPlayoffs && confSeed <= 2) {
     const line1 = starFlavor
       ? sp([
-          `${star.Name} ${starFlavor}, and the ${teamName} rode that all the way to the ${ordinal} seed.`,
-          `The ${teamName} had the ${ordinal}-best record in the conference. ${star.Name} ${starFlavor}.`,
+          `${star.Name} ${starFlavor}, and the ${teamName} rode that all the way to the ${seedName} seed.`,
+          `The ${teamName} had ${recordRank} in the conference. ${star.Name} ${starFlavor}.`,
           `All season, ${sn} ${starFlavor}. ${wins} wins doesn't happen by accident.`,
           `${sn} ${starFlavor}. The ${teamName} built a ${wins}-win season around that.`,
-          `The ${ordinal} seed. ${wins} wins. ${sn} ${starFlavor} from start to finish.`,
+          `The ${seedName} seed. ${wins} wins. ${sn} ${starFlavor} from start to finish.`,
         ], 1)
       : sp([
           `${star.Name} averaged ${pts} points, ${reb} rebounds, and ${ast} assists. The ${teamName} won ${wins} games. Hard to argue with that.`,
-          `${wins} wins and the ${ordinal} seed. ${sn} was the best player on one of the best teams in the conference.`,
+          `${wins} wins and the ${seedName} seed. ${sn} was the best player on one of the best teams in the conference.`,
           `The ${teamName} finished ${wins}-${losses} with ${sn} putting up ${pts} a night. That's not a coincidence.`,
           `${sn} gave them everything — ${pts} points, ${reb} boards, ${ast} assists. ${wins}-${losses} is what that looks like.`,
-          `The ${ordinal} seed. ${wins} wins. ${sn} was locked in all season and didn't let up.`,
+          `The ${seedName} seed. ${wins} wins. ${sn} was locked in all season and didn't let up.`,
           `${pts}/${reb}/${ast} from ${sn} every night. The ${teamName} made it look easy on the way to ${wins} wins.`,
         ], 1);
     const line2 = hasCoStar && second
@@ -498,11 +501,11 @@ const generateTeamSummary = (lineup, wins, finish, teamName, confSeed = 0, simSt
         ], 2)
       : sp([
           `Home-court advantage throughout the playoffs. The bracket sets up well.`,
-          `As the ${ordinal} seed, they control their own destiny. This team has real championship potential.`,
+          `As the ${seedName} seed, they control their own destiny. This team has real championship potential.`,
           `${wins}-${losses} earns every advantage. Nobody is lining up to face them in the first round.`,
-          `This is a legitimate title contender. The ${ordinal} seed isn't luck — it's the result of a great season.`,
+          `This is a legitimate title contender. The ${seedName} seed isn't luck — it's the result of a great season.`,
           `Home games in every round. Few teams in the playoffs are coming in better positioned.`,
-          `The ${ordinal} seed means they can be themselves all postseason. That matters more than people think.`,
+          `The ${seedName} seed means they can be themselves all postseason. That matters more than people think.`,
         ], 2);
     return `${line1} ${line2}`;
   }
@@ -883,6 +886,42 @@ const BCol = ({ cards, width }) => (
  </div>
 );
 
+// Rings tally in the team-selection header, opens the trophy case.
+// When `celebrate` is set, the count starts on the previous number and ticks up
+// with a bump. That fires on the badge's first render after a title — i.e. when
+// the user lands back on team selection — because the badge isn't on the
+// playoffs screen where the win actually happens.
+const TitlesBadge = ({ rings, celebrate, onCelebrated, onOpen }) => {
+ const [shown, setShown] = useState(celebrate ? Math.max(0, rings - 1) : rings);
+ const [bump, setBump] = useState(false);
+ // Held in a ref so a new inline callback each render can't restart the timers.
+ const doneRef = useRef(onCelebrated);
+ doneRef.current = onCelebrated;
+
+ useEffect(() => {
+   if (!celebrate) { setShown(rings); return; }
+   setShown(Math.max(0, rings - 1));
+   const toNew = setTimeout(() => { setShown(rings); setBump(true); }, 500);
+   const clear = setTimeout(() => { setBump(false); doneRef.current?.(); }, 1400);
+   return () => { clearTimeout(toNew); clearTimeout(clear); };
+ }, [celebrate, rings]);
+
+ const gold = shown > 0;
+ return (
+   <button onClick={onOpen} title="View your championships" style={{
+     display: 'inline-flex', alignItems: 'center', gap: '6px',
+     padding: '7px 12px', borderRadius: '8px', cursor: 'pointer',
+     border: `1px solid ${gold ? 'rgba(200,168,75,0.6)' : 'rgba(255,255,255,0.35)'}`,
+     background: gold ? 'rgba(200,168,75,0.22)' : 'rgba(0,0,0,0.18)',
+     whiteSpace: 'nowrap',
+     animation: bump ? 'ringBump 0.6s ease-out' : 'none',
+   }}>
+     <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{shown}</span>
+     <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{shown === 1 ? 'Title' : 'Titles'}</span>
+   </button>
+ );
+};
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
@@ -952,18 +991,23 @@ export default function Home() {
  const [playoffPhase, setPlayoffPhase] = useState(0); // 0=seeded 1=R1 2=R2 3=CF 4=Finals 5=done
  const [playoffAnimating, setPlayoffAnimating] = useState(false);
  const [elimToastDismissed, setElimToastDismissed] = useState(false);
- const [champModalOpen, setChampModalOpen] = useState(false);
- const [champModalDismissed, setChampModalDismissed] = useState(false);
+ const [titleConfetti, setTitleConfetti] = useState(false);
+ const [titleConfettiFired, setTitleConfettiFired] = useState(false);
  const [seasonHistory, setSeasonHistory] = useState([]);
+ // A title was just won and the rings badge hasn't played its tick-up yet.
+ // Deliberately NOT cleared by clearDraftAndSeason — it has to survive Play
+ // Again, since the badge only exists on the team-selection screen.
+ const [newRingPending, setNewRingPending] = useState(false);
  const [showHistory, setShowHistory] = useState(false);
  const [showTitlesModal, setShowTitlesModal] = useState(false);
  const [historySaved, setHistorySaved] = useState(false);
  // Viewport flag so the playoff bracket can swap to a vertical mobile layout
  // instead of a horizontally-scrolling fan. Matches the 700px CSS breakpoint.
  const [isMobile, setIsMobile] = useState(false);
- const [customHeadshots, setCustomHeadshots] = useState(() => {
-   try { return JSON.parse(localStorage.getItem('my5_custom_headshots') || '{}'); } catch { return {}; }
- });
+ // Loaded from localStorage after mount, not in the initializer — this page is
+ // statically prerendered, so reading storage during render makes the server's
+ // HTML ({}) disagree with the client's and trips a hydration mismatch.
+ const [customHeadshots, setCustomHeadshots] = useState({});
 
  const saveCustomHeadshot = (playerName, dataUrl) => {
    setCustomHeadshots(prev => {
@@ -1049,15 +1093,23 @@ export default function Home() {
    setPlayoffPhase(0);
    setPlayoffAnimating(false);
    setElimToastDismissed(false);
-   setChampModalOpen(false);
-   setChampModalDismissed(false);
+   setTitleConfetti(false);
+   setTitleConfettiFired(false);
    setHistorySaved(false);
    setSharePreviewUrl(null);
    setShareGenerating(false);
  };
 
  // ── Lobby helpers ─────────────────────────────────────────────────────────────
- const genLobbyCode = () => Math.random().toString(36).substring(2, 8).toUpperCase();
+ // Always exactly 6 chars — the database rules require /^[A-Z0-9]{6}$/, and
+ // Math.random().toString(36) is occasionally too short to slice 6 out of.
+ // Alphabet omits O/0 and I/1, which get misread when reading a code aloud.
+ const genLobbyCode = () => {
+   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+   let code = '';
+   for (let i = 0; i < 6; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+   return code;
+ };
 
  const createLobby = async () => {
    const name = lobbyNameInput.trim() || username || 'Player';
@@ -1068,7 +1120,10 @@ export default function Home() {
    const lobby = {
      host: playerId,
      status: 'waiting',
-     createdAt: Date.now(), // for future TTL cleanup of abandoned lobbies
+     // Server-stamped, not Date.now(): the rules pin this against server time to
+     // stop a skewed clock minting a lobby that never expires, and a user whose
+     // clock is off by minutes would otherwise be unable to create one at all.
+     createdAt: serverTimestamp(),
      draftOrder: order.baseOrder,
      fullOrder: order.fullOrder,
      currentPick: 0,
@@ -1083,9 +1138,10 @@ export default function Home() {
    setLobbyPlayerId(playerId);
    setLobbyScreen('waiting');
    if (name && !username) setUsername(name);
-   // When host disconnects, mark lobby as disbanded so guests reset
-   onDisconnect(ref(db, `lobbies/${code}/status`)).set('disbanded');
-   // Mark self offline on disconnect so the host can auto-draft for a dropped player
+   // The host does NOT disband the lobby on disconnect — a refresh, a dropped
+   // wifi frame or a backgrounded mobile tab would kill everyone's game. It just
+   // goes offline like anyone else, and the host-migration effect hands the role
+   // to another player so the draft keeps advancing.
    onDisconnect(ref(db, `lobbies/${code}/players/${playerId}/online`)).set(false);
    await set(ref(db, `lobbies/${code}`), lobby);
  };
@@ -1217,6 +1273,27 @@ export default function Home() {
    return () => unsub();
  }, [lobbyCode]);
 
+ // Host migration. Only the host writes AI picks, runs the stall-guard and
+ // resets the lobby for a rematch, so a dropped host would hang the draft for
+ // everyone. When the host is marked offline, the lowest-keyed player who is
+ // still online claims the role. Every client evaluates the same ordering, so
+ // exactly one of them writes — and if the original host reconnects, they
+ // simply carry on as a normal player.
+ useEffect(() => {
+   if (gameMode !== 'multiplayer' || !lobbyCode || !lobbyPlayerId || !lobbyData) return;
+   if (lobbyData.status === 'disbanded') return;
+   const players = lobbyData.players || {};
+   const host = lobbyData.host;
+   // `online` is absent until the first onDisconnect write lands — treat only an
+   // explicit false as offline, so a fresh lobby never migrates off its host.
+   if (host && players[host] && players[host].online !== false) return;
+   const successor = Object.keys(players)
+     .filter(id => players[id]?.online !== false)
+     .sort()[0];
+   if (!successor || successor !== lobbyPlayerId || successor === host) return;
+   update(ref(db, `lobbies/${lobbyCode}`), { host: lobbyPlayerId });
+ }, [lobbyData, lobbyCode, lobbyPlayerId, gameMode]);
+
  // "Play Again" — a fresh draft with a new pick order and new sim results.
  const resetGame = () => {
  clearDraftAndSeason();
@@ -1326,9 +1403,11 @@ export default function Home() {
  return () => clearTimeout(timer);
  }, [draftReady, draftTurn, currentPick, players, draftOrder, aiTeams, userTeamIndex, aiTendencies, draftCountdown, draftPaused]);
 
- // Load season history + username from localStorage after mount (SSR safe)
+ // Load season history + username + custom headshots from localStorage after
+ // mount (SSR safe)
  useEffect(() => {
    try { setSeasonHistory(JSON.parse(localStorage.getItem('my5_season_history') || '[]')); } catch {}
+   try { setCustomHeadshots(JSON.parse(localStorage.getItem('my5_custom_headshots') || '{}')); } catch {}
    const savedName = localStorage.getItem('my5_username');
    if (savedName) { setUsername(savedName); } else { setShowNameModal(true); }
  }, []);
@@ -1559,7 +1638,21 @@ export default function Home() {
      return next;
    });
    setHistorySaved(true);
+   setNewRingPending(true);
  }, [playoffPhase, playoffData, historySaved]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // Confetti when your own team wins the title. It clears itself after the last
+ // piece falls — nothing to dismiss — and titleConfettiFired keeps it to once
+ // per championship, so browsing back to the playoffs panel doesn't replay it.
+ useEffect(() => {
+   if (!playoffData || playoffPhase < 4 || playoffAnimating || titleConfettiFired) return;
+   if (playoffData.champion !== teamAbbreviations[userTeamIndex]) return;
+   setTitleConfetti(true);
+   setTitleConfettiFired(true);
+   // Longest piece: 3s stagger + 5s fall.
+   const done = setTimeout(() => setTitleConfetti(false), 8500);
+   return () => clearTimeout(done);
+ }, [playoffPhase, playoffData, playoffAnimating, titleConfettiFired, userTeamIndex]);
 
  // Multiplayer: initialize draft when status becomes 'drafting'
  useEffect(() => {
@@ -1942,6 +2035,11 @@ export default function Home() {
  0%, 100% { opacity: 1; transform: scale(1); }
  50% { opacity: 0.8; transform: scale(1.04); }
  }
+ @keyframes ringBump {
+ 0%   { transform: scale(1);    box-shadow: 0 0 0 0 rgba(200,168,75,0.55); }
+ 35%  { transform: scale(1.28); box-shadow: 0 0 0 7px rgba(200,168,75,0); }
+ 100% { transform: scale(1);    box-shadow: 0 0 0 0 rgba(200,168,75,0); }
+ }
  @keyframes confettiFall {
  0% { transform: translateY(-12vh) rotate(0deg); }
  100% { transform: translateY(108vh) rotate(720deg); }
@@ -2148,15 +2246,12 @@ export default function Home() {
          <div className="sel-title" style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Pick Your Team</div>
        </div>
        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
-         {(() => {
-           const rings = seasonHistory.filter(r => r.userWon).length;
-           return (
-             <button onClick={() => setShowTitlesModal(true)} title="View your championships" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${rings > 0 ? 'rgba(200,168,75,0.6)' : 'rgba(255,255,255,0.35)'}`, background: rings > 0 ? 'rgba(200,168,75,0.22)' : 'rgba(0,0,0,0.18)', whiteSpace: 'nowrap' }}>
-               <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings}</span>
-               <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings === 1 ? 'Title' : 'Titles'}</span>
-             </button>
-           );
-         })()}
+         <TitlesBadge
+           rings={seasonHistory.filter(r => r.userWon).length}
+           celebrate={newRingPending}
+           onCelebrated={() => setNewRingPending(false)}
+           onOpen={() => setShowTitlesModal(true)}
+         />
          {username && (
            <button onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
          )}
@@ -2294,15 +2389,12 @@ export default function Home() {
    </div>
    {/* Right: rings tally + username */}
    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
-     {(() => {
-       const rings = seasonHistory.filter(r => r.userWon).length;
-       return (
-         <button onClick={() => setShowTitlesModal(true)} title="View your championships" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '8px', cursor: 'pointer', border: `1px solid ${rings > 0 ? 'rgba(200,168,75,0.6)' : 'rgba(255,255,255,0.35)'}`, background: rings > 0 ? 'rgba(200,168,75,0.22)' : 'rgba(0,0,0,0.18)', whiteSpace: 'nowrap' }}>
-           <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings}</span>
-           <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{rings === 1 ? 'Title' : 'Titles'}</span>
-         </button>
-       );
-     })()}
+     <TitlesBadge
+       rings={seasonHistory.filter(r => r.userWon).length}
+       celebrate={newRingPending}
+       onCelebrated={() => setNewRingPending(false)}
+       onOpen={() => setShowTitlesModal(true)}
+     />
      {username && (
        <button onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
      )}
@@ -3894,7 +3986,7 @@ export default function Home() {
  })()}
 
  {/* Confetti — only when the user's own team wins the title */}
- {champModalOpen && playoffPhase >= 4 && userWon && (
+ {titleConfetti && playoffPhase >= 4 && userWon && (
  <div style={{ position: 'fixed', inset: 0, zIndex: 290, pointerEvents: 'none', overflow: 'hidden' }}>
  {Array.from({ length: 90 }).map((_, i) => {
    const palette = [champColor, '#FFD700', '#ffffff', '#FF5A5F', '#4FC3F7', '#69F0AE', '#FF9F1C'];
@@ -3910,75 +4002,13 @@ export default function Home() {
      width: `${w}px`, height: `${round ? w : Math.round(w * 0.5)}px`,
      background: color, borderRadius: round ? '50%' : '1px',
      opacity: 0.9,
-     animation: `confettiFall ${dur}s linear ${delay}s infinite`,
+     animation: `confettiFall ${dur}s linear ${delay}s forwards`,
    }} />
    );
  })}
  </div>
  )}
 
- {/* Champion modal — front-and-center reveal after Finals */}
- {champModalOpen && playoffPhase >= 4 && (() => {
- const _champR = getRoster(champion).filter(Boolean);
- const _champStar = [..._champR].sort((a, b) => b.Overall - a.Overall)[0];
- const champS = mvp ? (teamSimStats(_champR, (pl) => pl === _champStar ? 'star' : 'starter', 'finals').get(mvp.Name) || simStats(mvp, 'star', 'finals')) : null;
- const champUrl = mvp ? getHeadshotUrl(mvp.Name) : null;
- return (
- <div style={{
- position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 300,
- display: 'flex', alignItems: 'center', justifyContent: 'center',
- pointerEvents: 'none',
- }}>
- <div style={{
- pointerEvents: 'auto',
- background: '#fff',
- border: `1px solid ${champColor}33`,
- borderTop: `3px solid ${champColor}`,
- boxShadow: `0 6px 20px ${champColor}44`,
- borderRadius: '16px',
- padding: '1.5rem',
- maxWidth: '400px',
- width: '94vw',
- position: 'relative',
- textAlign: 'center',
- animation: 'none',
- }}>
- <button
- onClick={() => { setChampModalOpen(false); setChampModalDismissed(true); }}
- style={{ position: 'absolute', top: '10px', right: '12px', background: 'rgba(0,0,0,0.06)', border: 'none', cursor: 'pointer', fontSize: '0.75rem', color: '#555', borderRadius: '50%', width: '26px', height: '26px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
- >✕</button>
- <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.22em', color: champColor, marginBottom: '0.5rem' }}>
- {userWon ? 'You Win The Championship' : '2026-27 NBA Champions'}
- </div>
- <img src={teamLogo(champion)} alt={champion} style={{ width: '72px', height: '72px', objectFit: 'contain', marginBottom: '0.3rem' }} />
- <div style={{ fontSize: '1.6rem', fontWeight: '900', color: '#111', letterSpacing: '-0.02em', lineHeight: 1.05 }}>{TEAM_NAMES[champion]}</div>
- <div style={{ fontSize: '0.7rem', color: '#888', marginTop: '4px', marginBottom: '1rem' }}>Finals {finals.series} in {finals.games} games</div>
- {userWon && (
- <div style={{ fontSize: '0.82rem', fontWeight: '700', fontStyle: 'italic', color: '#444', marginBottom: '1rem' }}>
- {pick(['You outplayed 29 other GMs. Enjoy it.', 'Banner goes up. Nobody can take that away.', 'Best draft in the league. It showed.'])}
- </div>
- )}
- {(() => {
-   const prev = TEAM_TITLES[champion] || 0;
-   const total = prev + 1;
-   const suffix = total === 1 ? 'st' : total === 2 ? 'nd' : total === 3 ? 'rd' : 'th';
-   return (
-     <div style={{ textAlign: 'center' }}>
-       <div style={{ fontSize: '0.65rem', fontWeight: '900', color: '#888', textTransform: 'uppercase', letterSpacing: '0.18em' }}>{total}{suffix} NBA Title</div>
-       <div style={{ marginTop: '6px', fontSize: '1rem', letterSpacing: '2px' }}>{'💍'.repeat(total)}</div>
-     </div>
-   );
- })()}
- <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1.2rem' }}>
- <button
- onClick={() => { setChampModalOpen(false); setChampModalDismissed(true); }}
- style={{ flex: 1, padding: '0.6rem', borderRadius: '8px', background: champColor, border: 'none', color: '#fff', fontSize: '0.76rem', fontWeight: '700', cursor: 'pointer' }}
- >View Bracket</button>
- </div>
- </div>
- </div>
- );
- })()}
 
  </div>
  );
