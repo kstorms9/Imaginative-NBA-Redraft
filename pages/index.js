@@ -2527,16 +2527,19 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  {gameMode === 'multiplayer' && lobbyData?.status === 'team_selection' && userTeamIndex === null && (
    <>
      <div className="results-header" style={{
+       // Same cap as the team grid below, so the bar lines up with the tiles
+       // instead of running out past them.
        marginBottom: '1.5rem', background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
        borderRadius: '14px', padding: '1.1rem 1.4rem', display: 'flex', alignItems: 'center', gap: '1rem',
        position: 'relative', overflow: 'hidden', boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
+       maxWidth: '1080px', margin: '0 auto 1.5rem',
      }}>
        <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
-       <button onClick={leaveLobby} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
-       <div style={{ flex: 1, minWidth: 0 }}>
-         <div className="sel-sub" style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Multiplayer · Snake Draft</div>
-         <div className="sel-title" style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Pick Your Team</div>
-       </div>
+   <button onClick={leaveLobby} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
+   <div style={{ flex: 1, minWidth: 0 }}>
+     <div className="sel-sub" style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Multiplayer · Snake Draft</div>
+     <div className="sel-title" style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Pick Your Team</div>
+   </div>
        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
          <TitlesBadge
            rings={seasonHistory.filter(r => r.userWon).length}
@@ -2562,7 +2565,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
        const takenIndexes = new Set(Object.entries(lobbyData.players || {}).filter(([pid, p]) => p.teamIndex >= 0 && pid !== lobbyPlayerId).map(([, p]) => p.teamIndex));
        const myPick = lobbyData.players?.[lobbyPlayerId]?.teamIndex;
        return (
-         <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem' }}>
+         <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem', maxWidth: '1080px', margin: '0 auto' }}>
            {teamAbbreviations.map((abbr, index) => {
              const color = TEAM_COLORS[abbr] || '#888';
              const taken = takenIndexes.has(index);
@@ -2581,7 +2584,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
                  style={{
                    background: mine ? `${color}22` : taken ? '#f5f5f5' : `linear-gradient(160deg, ${color}18 0%, #fff 60%)`,
                    border: mine ? `2px solid ${color}` : taken ? '1px solid #eee' : `1px solid ${color}33`,
-                   borderRadius: '10px', padding: '0.85rem 0.5rem 0.65rem', textAlign: 'center',
+                   borderRadius: '10px', padding: '1.15rem 0.5rem 0.95rem', textAlign: 'center',
                    cursor: taken ? 'not-allowed' : 'pointer', opacity: taken ? 0.45 : 1, position: 'relative',
                    transition: 'transform 0.15s, box-shadow 0.15s',
                    boxShadow: taken ? 'none' : `0 2px 8px ${color}18`,
@@ -2667,14 +2670,14 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  {userTeamIndex === null && gameMode !== null && gameMode !== 'multiplayer' ? (
  <>
  <div className="results-header" style={{
+   // Same cap as the team grid below, so the bar lines up with the tiles.
    marginBottom: '1.5rem', background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
    borderRadius: '14px', padding: '1.1rem 1.4rem', display: 'flex', alignItems: 'center', gap: '1rem',
    position: 'relative', overflow: 'hidden', boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
+   maxWidth: '1080px', margin: '0 auto 1.5rem',
  }}>
    <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
-   {/* Left: MY 5 — click to return to the mode picker */}
    <button onClick={() => { setGameMode(null); setLobbyScreen(null); setLobbyError(''); }} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
-   {/* Middle: eyebrow + title */}
    <div style={{ flex: 1, minWidth: 0 }}>
      <div className="sel-sub" style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Snake Draft · Full Season</div>
      <div className="sel-title" style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Pick Your Team</div>
@@ -2692,7 +2695,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
      )}
    </div>
  </div>
- <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem' }}>
+ <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem', maxWidth: '1080px', margin: '0 auto' }}>
  {teamAbbreviations.map((abbr, index) => {
  const color = TEAM_COLORS[abbr] || '#888';
  return (
@@ -2704,7 +2707,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  background: `linear-gradient(160deg, ${color}18 0%, #fff 60%)`,
  border: `1px solid ${color}33`,
  borderRadius: '10px',
- padding: '0.85rem 0.5rem 0.65rem',
+ padding: '1.15rem 0.5rem 0.95rem',
  textAlign: 'center',
  cursor: 'pointer',
  transition: 'transform 0.15s, box-shadow 0.15s',
@@ -2737,15 +2740,17 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  const color = TEAM_COLORS[abbr] || '#222';
  const draftSlot = (baseDraftOrder || []).indexOf(userTeamIndex) + 1;
  return (
- <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '72vh', padding: '1.25rem' }}>
+ <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '84vh', padding: '1.25rem' }}>
  <div style={{ width: '100%', maxWidth: '400px', background: '#fff', borderRadius: '20px', border: '1px solid #ececec', boxShadow: '0 14px 44px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
  {/* Team-tinted header */}
- <div style={{ background: `linear-gradient(160deg, ${color}1f 0%, ${color}0a 55%, transparent 100%)`, padding: '1.6rem 1.5rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.95rem', borderBottom: '1px solid #f0f0f0' }}>
+ <div style={{ background: `linear-gradient(160deg, ${color}1f 0%, ${color}0a 55%, transparent 100%)`, padding: '1.6rem 1.5rem 1.3rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.95rem', borderBottom: '1px solid #f0f0f0' }}>
  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 12px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.9rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
  <img src={teamLogo(abbr)} alt={abbr} style={{ width: '92px', height: '92px', objectFit: 'contain', filter: `drop-shadow(0 4px 12px ${color}44)` }} />
  <div style={{ textAlign: 'center' }}>
- <div style={{ fontSize: '0.6rem', fontWeight: '800', letterSpacing: '0.2em', textTransform: 'uppercase', color: color, marginBottom: '0.3rem' }}>You selected</div>
- <div style={{ fontSize: '1.7rem', fontWeight: '900', color: '#111', lineHeight: 1.05 }}>{TEAM_NAMES[abbr]}</div>
+ <div style={{ fontSize: '0.6rem', fontWeight: '800', letterSpacing: '0.2em', textTransform: 'uppercase', color: color, marginBottom: '0.5rem' }}>You selected</div>
+ {/* Matches the letter-spacing every other big heading uses, and sits evenly
+     between the label above it and the divider below rather than crowding one. */}
+ <div style={{ fontSize: '1.7rem', fontWeight: '900', color: '#111', lineHeight: 1.15, letterSpacing: '-0.02em' }}>{TEAM_NAMES[abbr]}</div>
  </div>
  </div>
  {/* Body */}
@@ -2795,21 +2800,28 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  <>
  <div className="results-header" style={{
  background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
- borderRadius: '14px', padding: '1.1rem 1.4rem', marginBottom: '1.5rem',
+ borderRadius: '14px', padding: '1.1rem 1.4rem',
  display: 'flex', alignItems: 'center', gap: '1rem', position: 'relative', overflow: 'hidden',
  boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
+ // Matches the board below so the two line up on a wide screen.
+ maxWidth: '1240px', margin: '0 auto 1.5rem',
  }}>
  <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
  <button
  onClick={() => { setPickingPhase(false); setPendingPlayer(null); setMovingSlot(null); }}
- style={{ fontSize: '0.72rem', padding: '8px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', color: '#fff', fontWeight: '700', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap', flexShrink: 0 }}
+ style={{ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap', flexShrink: 0 }}
  >
  ← Back to Board
  </button>
- <div style={{ flex: 1 }}>
- <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
- <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Make Your Pick</div>
- </div>
+ {/* MY 5 and the title travel together, pinned to the centre of the bar so
+     they hold position regardless of how wide the buttons either side are. */}
+   {/* Season line and title centred on the bar, independent of the
+       buttons either side. */}
+   <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+     <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>{`Round ${Math.floor(currentPick / 30) + 1} · On the Clock`}</div>
+     <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Make Your Pick</div>
+   </div>
+   <div style={{ flex: 1 }} />
  {timerEnabled && (
  <span style={{
  fontSize: '0.9rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums',
@@ -2823,7 +2835,9 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  </span>
  )}
  </div>
- <div className="draft-layout" style={{ display: 'flex', gap: '2rem', marginBottom: '2rem' }}>
+ {/* Same cap as the header above, so the lineup and pool sit under it rather
+     than running wider than it on a big screen. */}
+ <div className="draft-layout" style={{ display: 'flex', gap: '2rem', marginBottom: '2rem', maxWidth: '1240px', margin: '0 auto 2rem' }}>
 
  {/* My Lineup */}
  <div style={{ minWidth: '280px' }}>
@@ -3024,36 +3038,19 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  {totalPicks > 0 && (
  <div className="results-header" style={{
  background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
- borderRadius: '14px', padding: '1.1rem 1.4rem', marginBottom: '1.5rem',
+ borderRadius: '14px', padding: '1.1rem 1.4rem',
  display: 'flex', alignItems: 'center', gap: '1rem', position: 'relative', overflow: 'hidden',
  boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
+ // Matches the board below so the two line up on a wide screen.
+ maxWidth: '1240px', margin: '0 auto 1.5rem',
  }}>
  <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
- <button onClick={leaveLobby} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
- <div style={{ flex: 1 }}>
- <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
- <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>The Draft</div>
- {gameMode === 'multiplayer' && lobbyNote && <div style={{ ...hostLeftNote, marginTop: '4px' }}>{lobbyNote}</div>}
- </div>
- {/* The same button as the one on your own team's card, scaled up and always
-     in view — the board scrolls far enough that your card is often off-screen
-     when you come on the clock. Absolutely centred so it stays put rather than
-     shifting with the width of the title and the controls either side. */}
- {draftLive && draftTurn === 0 && !pickingPhase && (
- <button
- onClick={() => setPickingPhase(true)}
- style={{
- position: 'absolute', left: '50%', transform: 'translateX(-50%)',
- fontSize: '0.82rem', fontWeight: '800',
- padding: '7px 16px', borderRadius: '7px',
- background: myTeamColor, color: '#fff', border: 'none',
- cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.04em',
- whiteSpace: 'nowrap', boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
- }}
- >
- Make Pick
- </button>
- )}
+   <button onClick={leaveLobby} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
+   <div style={{ flex: 1, minWidth: 0 }}>
+     <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>{draftFinished ? 'Draft Complete' : `Round ${Math.floor(currentPick / 30) + 1} of 5 · Pick ${(currentPick % 30) + 1}`}</div>
+     <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>The Draft</div>
+     {gameMode === 'multiplayer' && lobbyNote && <div style={{ ...hostLeftNote, marginTop: '4px' }}>{lobbyNote}</div>}
+   </div>
  {!draftFinished && <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
  {onClock && timerEnabled && (
  <span style={{
@@ -3107,6 +3104,10 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  gridTemplateColumns: 'repeat(6, 1fr)',
  gap: '0.35rem',
  paddingBottom: draftFinished ? '80px' : 0,
+ // Pulled in slightly so the board does not run the full width of a big
+ // monitor; the header above is capped to match.
+ maxWidth: '1240px',
+ margin: '0 auto',
  }} className="draft-board"
  >
  {baseDraftOrder.map((teamIndex, pickPosition) => {
@@ -3258,13 +3259,16 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    boxShadow: '0 4px 24px rgba(0,0,0,0.22)',
  }}>
    <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
-   <button onClick={() => setShowSummary(false)} style={{ fontSize: '0.72rem', padding: '5px 12px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+   <button onClick={() => setShowSummary(false)} style={{ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap', flexShrink: 0 }}>
      ← Draft Board
    </button>
-   <div style={{ flex: 1 }}>
-     <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
+   {/* Season line and title centred on the bar, independent of the
+       buttons either side. */}
+   <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+     <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>October – April</div>
      <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Your Season</div>
    </div>
+   <div style={{ flex: 1 }} />
    <button onClick={() => setShowStandings(true)} style={{ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap', flexShrink: 0 }}>
      Around the League →
    </button>
@@ -3285,6 +3289,21 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    <span style={{ fontSize: '0.75rem', color: '#555', fontWeight: '700' }}>{myWins}–{myLosses}</span>
    <span style={{ fontSize: '0.7rem', color: '#bbb', fontWeight: '500' }}>·</span>
    <span style={{ fontSize: '0.72rem', color: '#555', fontWeight: '700' }}>{myConfLabel}</span>
+   {/* The season does not end here — say plainly whether there is a postseason
+       to play, so the panel points forward instead of reading as the finish. */}
+   {myConfSeed > 0 && (
+     <span style={{
+       marginLeft: 'auto', flexShrink: 0,
+       fontSize: '0.6rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.09em',
+       padding: '4px 10px', borderRadius: '20px',
+       color: myConfSeed <= 8 ? '#1a7f37' : '#a33',
+       background: myConfSeed <= 8 ? '#e9f7ee' : '#fdeeee',
+       border: `1px solid ${myConfSeed <= 8 ? '#bfe5cc' : '#f5cdcd'}`,
+       whiteSpace: 'nowrap',
+     }}>
+       {myConfSeed <= 8 ? 'Playoff Berth Clinched' : 'Missed the Playoffs'}
+     </span>
+   )}
  </div>
 
  {/* Main: star card left, roster+outlook right — mirrors Around the League layout */}
@@ -3508,16 +3527,21 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  // Score each player for All-NBA consideration.
  // Use real derived stats (not simStats) so defensive/playmaking value shows up.
  // A 18pt/10reb/3ast player or 15pt/4reb/10ast player should be in the mix.
+ // Winning counts for something, the way it does in the real voting — a great
+ // season on a 60-win team reads better than the same numbers on a lottery
+ // team. Kept small so it tilts the borderline cases rather than deciding them.
+ const winsByTeam = new Map(projections.map(t => [t.abbr, t.wins]));
  const scoredAll = allPlayers.map(p => {
  const s = leagueTs.get(p.Name) || simStats(p, 'star');
  const d = deriveStats(p) || {};
  // Scoring is weighted but not dominant — playmaking and defense count
  const base = (s?.pts || 0) * 1.0
  + (s?.reb || 0) * 0.7    // rebounders matter (Gobert, Jokic)
- + (s?.ast || 0) * 0.9    // playmakers matter (CP3-type)
- + (d.stl || 0) * 2.0     // steals boost (two-way wings)
- + (d.blk || 0) * 1.5     // blocks boost (rim protectors)
- + p.Overall * 0.25;
+ + (s?.ast || 0) * 0.75   // playmakers matter (CP3-type)
+ + (d.stl || 0) * 1.8     // steals boost (two-way wings)
+ + (d.blk || 0) * 1.3     // blocks boost (rim protectors)
+ + p.Overall * 0.33
+ + (winsByTeam.get(p.teamAbbr) ?? 41) * 0.15; // 41 = .500, so an unknown team is neutral
  const nudge = (_srand(_nameHash(p.Name + 'allnba'), 0) - 0.5) * 12;
  return { ...p, s, score: base + nudge };
  }).sort((a, b) => b.score - a.score);
@@ -3585,13 +3609,16 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    boxShadow: '0 4px 24px rgba(0,0,0,0.22)',
  }}>
    <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
-   <button onClick={() => setShowStandings(false)} style={{ fontSize: '0.72rem', padding: '5px 12px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+   <button onClick={() => setShowStandings(false)} style={{ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap', flexShrink: 0 }}>
      ← Your Season
    </button>
-   <div style={{ flex: 1 }}>
-     <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
+   {/* Season line and title centred on the bar, independent of the
+       buttons either side. */}
+   <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+     <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>82 Game Recap</div>
      <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Around the League</div>
    </div>
+   <div style={{ flex: 1 }} />
    <button
    onClick={() => {
    if (!playoffData) {
@@ -3798,7 +3825,9 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  }, 600);
  };
  const roundLabels = ['First Round', 'Conference Semifinals', 'Conference Finals', 'NBA Finals'];
- const btnLabels = roundLabels.map(r => `Simulate ${r}`);
+ // While your team is alive the button advances a single round, so it says so.
+ // Once you are out (or never made it) one press runs the rest of the bracket.
+ const btnLabels = roundLabels.map(() => 'Simulate Round');
 
  // Star player headshot per team for bracket
  const starUrlOf = (abbr) => {
@@ -3995,7 +4024,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  })() : null;
 
  return (
- <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1060px', margin: '0 auto', background: '#f7f7f9', minHeight: '100vh', borderRadius: '0' }}>
+ <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1072px' /* the bracket is 1016px + 48px padding, so the header spans it exactly */, margin: '0 auto', background: '#f7f7f9', minHeight: '100vh', borderRadius: '0' }}>
 
  {/* Header — dark playoff hero */}
  <div className="playoff-header" style={{
@@ -4012,13 +4041,16 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  }}>
    {/* Subtle radial glow */}
    <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
- <button onClick={() => setShowPlayoffs(false)} style={{ fontSize: '0.72rem', padding: '5px 12px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap', flexShrink: 0 }}>
- ← Standings
+ <button onClick={() => setShowPlayoffs(false)} style={{ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap', flexShrink: 0 }}>
+ ← Around the League
  </button>
- <div style={{ flex: 1 }}>
-   <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
-   <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>NBA Playoffs</div>
- </div>
+   {/* Season line and title centred on the bar, independent of the
+       buttons either side. */}
+   <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+     <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Postseason</div>
+     <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>NBA Playoffs</div>
+   </div>
+   <div style={{ flex: 1 }} />
  {playoffPhase < 4 ? (
  <button
  onClick={() => {
