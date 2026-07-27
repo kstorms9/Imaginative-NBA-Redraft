@@ -2156,6 +2156,16 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  return (
  <div style={{ padding: '1rem', fontFamily: 'sans-serif' }}>
 
+ {/* Portrait on a phone squeezes a 30-team board into a column and nothing
+     reads. Shown purely by media query, so desktop never pays for it. */}
+ <div className="rotate-gate">
+   <div style={{ fontSize: '2.2rem', marginBottom: '0.8rem' }}>&#x21bb;</div>
+   <div style={{ fontSize: '1rem', fontWeight: '900', color: '#111', marginBottom: '0.35rem' }}>Turn your phone sideways</div>
+   <div style={{ fontSize: '0.78rem', color: '#888', fontWeight: '600', lineHeight: 1.5, maxWidth: '260px', textAlign: 'center' }}>
+     MY 5 needs the extra width — the draft board and bracket do not fit upright.
+   </div>
+ </div>
+
  {/* Held over everything until localStorage has been read, so the first paint
      is never the mode picker being replaced a frame later by the sign-in modal.
      Same grey as every screen underneath, so lifting it shows no seam. */}
@@ -2365,14 +2375,37 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  /* A phone held landscape is wide but very short, so none of the width rules
     below apply — yet centred, fixed overlays clip off the top and bottom with
     no way to reach the rest. Anchor them to the top and let them scroll. */
+ /* Landscape-only on phones. Tablets and desktops are wide enough upright. */
+ .rotate-gate { display: none; }
+ @media (max-width: 820px) and (orientation: portrait) {
+   .rotate-gate {
+     display: flex !important;
+     position: fixed; inset: 0; z-index: 5000;
+     background: #fff;
+     flex-direction: column; align-items: center; justify-content: center;
+     padding: 2rem; text-align: center;
+   }
+ }
+
  @media (max-height: 560px) {
+   /* These two stack differently: .modal-scroll is a row, so its vertical axis
+      is align-items; .fs-overlay is a column, so its vertical axis is
+      justify-content. Using the wrong one on the column pushed the whole
+      panel to the left instead of to the top. */
+   .modal-scroll { align-items: flex-start !important; }
+   .fs-overlay { justify-content: flex-start !important; align-items: center !important; }
    .fs-overlay, .modal-scroll {
-     align-items: flex-start !important;
      overflow-y: auto !important;
      -webkit-overflow-scrolling: touch;
      padding-top: 1rem !important;
      padding-bottom: 2rem !important;
    }
+   /* Sized for a desktop column; far too tall for a landscape phone. */
+   .confirm-wrap { min-height: 0 !important; padding: 0.5rem !important; }
+   .confirm-card { max-width: 320px !important; }
+   .confirm-hero { padding: 0.9rem 1rem 0.8rem !important; gap: 0.5rem !important; }
+   .confirm-hero img { width: 56px !important; height: 56px !important; }
+   .confirm-name { font-size: 1.15rem !important; }
  }
 
  @media (max-width: 700px) {
@@ -2768,16 +2801,16 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  const draftSlot = (baseDraftOrder || []).indexOf(userTeamIndex) + 1;
  return (
  <div className="confirm-wrap" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '84vh', padding: '1.25rem' }}>
- <div style={{ width: '100%', maxWidth: '400px', background: '#fff', borderRadius: '20px', border: '1px solid #ececec', boxShadow: '0 14px 44px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
+ <div className="confirm-card" style={{ width: '100%', maxWidth: '400px', background: '#fff', borderRadius: '20px', border: '1px solid #ececec', boxShadow: '0 14px 44px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
  {/* Team-tinted header */}
- <div style={{ background: `linear-gradient(160deg, ${color}1f 0%, ${color}0a 55%, transparent 100%)`, padding: '1.6rem 1.5rem 1.3rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.95rem', borderBottom: '1px solid #f0f0f0' }}>
+ <div className="confirm-hero" style={{ background: `linear-gradient(160deg, ${color}1f 0%, ${color}0a 55%, transparent 100%)`, padding: '1.6rem 1.5rem 1.3rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.95rem', borderBottom: '1px solid #f0f0f0' }}>
  <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 12px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)' }}><span style={{ fontSize: '0.9rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></div>
  <img src={teamLogo(abbr)} alt={abbr} style={{ width: '92px', height: '92px', objectFit: 'contain', filter: `drop-shadow(0 4px 12px ${color}44)` }} />
  <div style={{ textAlign: 'center' }}>
  <div style={{ fontSize: '0.6rem', fontWeight: '800', letterSpacing: '0.2em', textTransform: 'uppercase', color: color, marginBottom: '0.5rem' }}>You selected</div>
  {/* Matches the letter-spacing every other big heading uses, and sits evenly
      between the label above it and the divider below rather than crowding one. */}
- <div style={{ fontSize: '1.7rem', fontWeight: '900', color: '#111', lineHeight: 1.15, letterSpacing: '-0.02em' }}>{TEAM_NAMES[abbr]}</div>
+ <div className="confirm-name" style={{ fontSize: '1.7rem', fontWeight: '900', color: '#111', lineHeight: 1.15, letterSpacing: '-0.02em' }}>{TEAM_NAMES[abbr]}</div>
  </div>
  </div>
  {/* Body */}
@@ -4051,7 +4084,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  })() : null;
 
  return (
- <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1072px' /* the bracket is 1016px + 48px padding, so the header spans it exactly */, margin: '0 auto', background: '#f7f7f9', minHeight: '100vh', borderRadius: '0' }}>
+ <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1072px' /* the bracket is 1016px + 48px padding, so the header spans it exactly */, margin: '0 auto', minHeight: '100vh' }}>
 
  {/* Header — dark playoff hero */}
  <div className="playoff-header" style={{
