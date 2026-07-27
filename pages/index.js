@@ -4,8 +4,8 @@ import { getPlayerStats, normalizeName } from '../lib/playerStats';
 import { getHeadshotUrl } from '../lib/playerHeadshots';
 import { getCollegeStats } from '../lib/collegeStats';
 import { downloadShareCard, copyShareCard, generateShareCard } from '../lib/shareCard';
-import { db } from '../lib/firebase';
-import { ref, set, get, onValue, update, push, remove, onDisconnect, serverTimestamp } from 'firebase/database';
+import { db, authReady } from '../lib/firebase';
+import { ref, set, get, onValue, update, remove, onDisconnect, serverTimestamp } from 'firebase/database';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -982,7 +982,10 @@ export default function Home() {
  const [lobbyScreen, setLobbyScreen] = useState(null); // null | 'home' | 'waiting'
  const [lobbyCode, setLobbyCode] = useState(null);
  const [lobbyData, setLobbyData] = useState(null);
+ // Your player id IS your auth uid — that identity is what the rules check, so
+ // the two must never diverge.
  const [lobbyPlayerId, setLobbyPlayerId] = useState(null);
+ const [authUid, setAuthUid] = useState(null);
  const [lobbyNameInput, setLobbyNameInput] = useState('');
  const [lobbyJoinInput, setLobbyJoinInput] = useState('');
  const [lobbyError, setLobbyError] = useState('');
@@ -1123,9 +1126,10 @@ export default function Home() {
  };
 
  const createLobby = async () => {
+   const playerId = authUid;
+   if (!playerId) { setLobbyError('Still connecting — try again in a second'); return; }
    const name = lobbyNameInput.trim() || username || 'Player';
    const code = genLobbyCode();
-   const playerId = push(ref(db, 'tmp')).key;
    const order = generateSnakeDraftOrder();
    const salt = Math.floor(Math.random() * 1_000_000);
    const lobby = {
@@ -1161,12 +1165,13 @@ export default function Home() {
    const code = lobbyJoinInput.trim().toUpperCase();
    const name = lobbyNameInput.trim() || username || 'Player';
    if (!code) { setLobbyError('Enter a code'); return; }
+   if (!authUid) { setLobbyError('Still connecting — try again in a second'); return; }
    const snap = await get(ref(db, `lobbies/${code}`));
    if (!snap.exists()) { setLobbyError('Lobby not found'); return; }
    const data = snap.val();
    if (data.status !== 'waiting') { setLobbyError('Game already started'); return; }
    if (Object.keys(data.players || {}).length >= 4) { setLobbyError('Lobby is full (4 max)'); return; }
-   const playerId = push(ref(db, 'tmp')).key;
+   const playerId = authUid;
    // Mark self offline on disconnect so the host can auto-draft for a dropped player
    onDisconnect(ref(db, `lobbies/${code}/players/${playerId}/online`)).set(false);
    await update(ref(db, `lobbies/${code}/players`), { [playerId]: { name, teamIndex: -1, ready: false, online: true } });
@@ -1486,6 +1491,7 @@ export default function Home() {
  useEffect(() => {
    try { setSeasonHistory(JSON.parse(localStorage.getItem('my5_season_history') || '[]')); } catch {}
    try { setCustomHeadshots(JSON.parse(localStorage.getItem('my5_custom_headshots') || '{}')); } catch {}
+   authReady.then(uid => setAuthUid(uid));
    const savedName = localStorage.getItem('my5_username');
    // Trim on the way in too — a name saved before the input was capped would
    // otherwise keep failing every lobby write it is used for.
