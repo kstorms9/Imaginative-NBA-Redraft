@@ -2215,7 +2215,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
          onChange={e => { setNameInput(e.target.value.replace(/[^A-Za-z0-9 -]/g, '')); setNameError(''); }}
          onKeyDown={e => { if (e.key === 'Enter') submitUsername(); }}
          placeholder="Enter a username..."
-         style={{ width: '100%', padding: '0.7rem 1rem', borderRadius: '10px', border: `1.5px solid ${nameError ? '#e03' : '#e0e0e0'}`, fontSize: '0.9rem', fontWeight: '700', outline: 'none', boxSizing: 'border-box', marginBottom: nameError ? '0.4rem' : '0.75rem', textAlign: 'center' }}
+         style={{ width: '84%', display: 'block', padding: '0.7rem 1rem', borderRadius: '10px', border: `1.5px solid ${nameError ? '#e03' : '#e0e0e0'}`, fontSize: '0.9rem', fontWeight: '700', outline: 'none', boxSizing: 'border-box', margin: nameError ? '0 auto 0.4rem' : '0 auto 0.75rem', textAlign: 'center' }}
        />
        {nameMode !== 'edit' && <input
          value={pinInput}
@@ -2224,7 +2224,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
          onChange={e => { setPinInput(e.target.value.replace(/[^0-9]/g, '')); setNameError(''); }}
          onKeyDown={e => { if (e.key === 'Enter') submitUsername(); }}
          placeholder="4-digit PIN"
-         style={{ width: '100%', padding: '0.7rem 1rem', borderRadius: '10px', border: `1.5px solid ${nameError ? '#e03' : '#e0e0e0'}`, fontSize: '0.9rem', fontWeight: '700', outline: 'none', boxSizing: 'border-box', marginBottom: nameError ? '0.4rem' : '0.75rem', textAlign: 'center' }}
+         style={{ width: '84%', display: 'block', padding: '0.7rem 1rem', borderRadius: '10px', border: `1.5px solid ${nameError ? '#e03' : '#e0e0e0'}`, fontSize: '0.9rem', fontWeight: '700', outline: 'none', boxSizing: 'border-box', margin: nameError ? '0 auto 0.4rem' : '0 auto 0.75rem', textAlign: 'center' }}
        />}
        {nameError && <div style={{ fontSize: '0.7rem', color: '#e03', fontWeight: '700', marginBottom: '0.6rem' }}>{nameError}</div>}
        <button
