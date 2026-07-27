@@ -43,8 +43,15 @@ const TEAM_TITLES = {
 };
 
 // Self-hosted in /public/logos so nothing breaks if the NBA/ESPN CDNs change
-// paths or block hotlinking.
-const teamLogo = (abbr) => `/logos/${abbr}.png`;
+// paths or block hotlinking. Overrides pull a specific team from a live CDN
+// (e.g. HOU to get the current Rockets logo instead of the bundled one).
+const LOGO_OVERRIDES = {
+  HOU: 'https://a.espncdn.com/i/teamlogos/nba/500/hou.png',
+};
+const teamLogo = (abbr) => LOGO_OVERRIDES[abbr] || `/logos/${abbr}.png`;
+
+// Deliberately quiet — sits on the dark header bars as an aside, never as an alert.
+const hostLeftNote = { fontSize: '0.68rem', fontWeight: '700', color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap', letterSpacing: '0.02em', textShadow: '0 1px 4px rgba(0,0,0,0.5)' };
 
 const TENDENCY_BOOSTS = {
  'guard-heavy': ['PG', 'SG'],
@@ -980,6 +987,9 @@ export default function Home() {
  const [lobbyJoinInput, setLobbyJoinInput] = useState('');
  const [lobbyError, setLobbyError] = useState('');
  const [lobbyCopied, setLobbyCopied] = useState(false);
+ // The hostLeft/playerLeft flags are permanent (hostLeft also gates the rematch),
+ // but the note about them is a one-time heads-up — 5s when the flag first lands.
+ const [lobbyNote, setLobbyNote] = useState('');
  const [username, setUsername] = useState('');
  const [showNameModal, setShowNameModal] = useState(false);
  const [nameInput, setNameInput] = useState('');
@@ -1048,6 +1058,7 @@ export default function Home() {
  const allPlayersRef = useRef([]); // original full player list, for rebuilding the pool on a new draft
  const prevLobbyStatusRef = useRef(null); // detect lobby status transitions in the listener
  const aiTickRef = useRef(null);     // latest "write next AI pick" action, driven by a worker metronome
+ const seenLeftRef = useRef(null);   // playerLeft ids already announced (null = not seeded)
  const lastAiPickRef = useRef(-1);   // highest pick index the host has written (dedupe vs Firebase lag)
  const writtenNamesRef = useRef(new Set()); // player names the host wrote but Firebase may not reflect yet (dedupe by player)
 
@@ -1180,6 +1191,7 @@ export default function Home() {
    update(ref(db, `lobbies/${lobbyCode}`), {
      status: 'drafting', humanTeams, currentPick: 0, picks: null,
      aiTendencies: generateTendencies(),
+     draftStarted: null, paused: null, hostLeft: null, playerLeft: null, // host starts the draft from the board
      playoffPhase: null, showPlayoffs: null, showStandings: null, showSummary: null,
    });
  };
@@ -1197,6 +1209,7 @@ export default function Home() {
    const code = lobbyCode;
    const pid = lobbyPlayerId;
    const isHost = lobbyData?.host === pid;
+   const myName = lobbyData?.players?.[pid]?.name || 'A player';
    setLobbyCode(null); setLobbyPlayerId(null); setLobbyData(null);
    setLobbyScreen(null); setLobbyError('');
    // Reset all in-game state so the user returns to a clean home screen
@@ -1204,9 +1217,23 @@ export default function Home() {
    setUserTeamIndex(null); setDraftOrder([]); setBaseDraftOrder([]);
    setGameMode(null);
    if (code && pid) {
-     if (isHost) {
+     // Once the draft is running, nobody can end it for everyone else — not even
+     // the host. They just drop out like any other player: the host-migration
+     // effect hands the role to whoever is left, and because their entry is gone
+     // from `players` the AI tick sees an ownerless team and drafts it out (same
+     // path a disconnected player takes). Before the draft, the host leaving
+     // still disbands — there is no game to protect yet.
+     if (isHost && lobbyData?.status !== 'drafting') {
        update(ref(db, `lobbies/${code}`), { status: 'disbanded' });
      } else {
+       // Sticky flag holding the departed player's name — their `players` entry
+       // is about to be removed, so this is the only record of who walked out.
+       // `hostLeft` also gates the rematch (there is nobody to run it back with);
+       // `playerLeft` is purely a heads-up for whoever is still drafting.
+       update(ref(db, `lobbies/${code}`), isHost ? { hostLeft: myName } : { [`playerLeft/${pid}`]: myName });
+       // Drop the pending onDisconnect first, or closing the tab later would
+       // re-create a nameless `{online: false}` stub at this player's key.
+       onDisconnect(ref(db, `lobbies/${code}/players/${pid}/online`)).cancel();
        remove(ref(db, `lobbies/${code}/players/${pid}`));
      }
    }
@@ -1242,7 +1269,9 @@ export default function Home() {
        // Screen navigation is independent per user — no phase/panel syncing.
        // Results stay identical across clients via the shared simSalt.
        // When everyone readies up for a rematch, reset the lobby to team select.
-       if (data.status === 'drafting' && data.rematch) {
+       // `!data.hostLeft`: readies banked before the host walked out must not fire
+       // a rematch afterwards — the button is gone, so nobody could take it back.
+       if (data.status === 'drafting' && data.rematch && !data.hostLeft) {
          const readyIds = Object.keys(data.rematch).filter(id => data.rematch[id]);
          const playerIds = Object.keys(data.players || {});
          if (playerIds.length > 0 && playerIds.every(id => readyIds.includes(id)) && data.host === lobbyPlayerId) {
@@ -1255,7 +1284,7 @@ export default function Home() {
              draftOrder: order.baseOrder, fullOrder: order.fullOrder,
              currentPick: 0, picks: null, humanTeams: null, rematch: null,
              aiTendencies: null, simSalt: Math.floor(Math.random() * 1_000_000),
-             playoffPhase: null,
+             playoffPhase: null, draftStarted: null, paused: null, hostLeft: null, playerLeft: null,
            });
          }
        }
@@ -1291,8 +1320,57 @@ export default function Home() {
      .filter(id => players[id]?.online !== false)
      .sort()[0];
    if (!successor || successor !== lobbyPlayerId || successor === host) return;
-   update(ref(db, `lobbies/${lobbyCode}`), { host: lobbyPlayerId });
+   // Migration only ever happens because the host is gone — dropped tab, dead
+   // wifi or an explicit Leave. All three are final, so the same flag is set
+   // here as in leaveLobby: no rematch, and everyone left sees the note. On a
+   // disconnect their entry survives (online: false) and still has the name; on
+   // an explicit Leave it is gone, but leaveLobby already wrote the name — so
+   // prefer whatever is already there over the fallback.
+   const goneName = lobbyData.hostLeft || players[host]?.name || 'The host';
+   update(ref(db, `lobbies/${lobbyCode}`), { host: lobbyPlayerId, hostLeft: goneName });
  }, [lobbyData, lobbyCode, lobbyPlayerId, gameMode]);
+
+ // A guest who closes their tab never writes anything — they just go online:false
+ // and their entry stays put. The host records it on their behalf so everyone
+ // gets the same note an explicit Leave would produce. Keyed by player id, so
+ // re-writing an existing entry is a no-op rather than a duplicate note.
+ useEffect(() => {
+   if (gameMode !== 'multiplayer' || !lobbyCode || !lobbyData) return;
+   if (lobbyPlayerId !== lobbyData.host || lobbyData.status !== 'drafting') return;
+   const already = lobbyData.playerLeft || {};
+   const updates = {};
+   Object.entries(lobbyData.players || {}).forEach(([id, p]) => {
+     if (id === lobbyData.host || !p?.name) return;
+     if (p.online === false && !already[id]) updates[`playerLeft/${id}`] = p.name;
+   });
+   if (Object.keys(updates).length) update(ref(db, `lobbies/${lobbyCode}`), updates);
+ }, [lobbyData, lobbyCode, lobbyPlayerId, gameMode]);
+
+ // Someone left. The player who did has already dropped back to the mode picker
+ // with no lobbyData, so these only ever fire for the people still in the lobby.
+ useEffect(() => {
+   if (lobbyData?.hostLeft) setLobbyNote(`${lobbyData.hostLeft} disconnected`);
+ }, [lobbyData?.hostLeft]);
+ // Guests are announced off the playerLeft/$pid keys rather than a value change,
+ // so two of them dropping in the same draft both get a note. The first snapshot
+ // after entering a lobby only seeds what has already happened — a late joiner
+ // shouldn't be told about departures that predate them.
+ useEffect(() => {
+   if (!lobbyCode) { seenLeftRef.current = null; return; }
+   const left = lobbyData?.playerLeft || {};
+   const ids = Object.keys(left);
+   if (seenLeftRef.current === null) { seenLeftRef.current = new Set(ids); return; }
+   const fresh = ids.filter(id => !seenLeftRef.current.has(id) && id !== lobbyPlayerId);
+   ids.forEach(id => seenLeftRef.current.add(id));
+   if (fresh.length) setLobbyNote(`${fresh.map(id => left[id]).join(' and ')} left`);
+ }, [lobbyCode, lobbyPlayerId, Object.keys(lobbyData?.playerLeft || {}).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+
+ // ...and every note clears itself 5s later.
+ useEffect(() => {
+   if (!lobbyNote) return;
+   const t = setTimeout(() => setLobbyNote(''), 5000);
+   return () => clearTimeout(t);
+ }, [lobbyNote]);
 
  // "Play Again" — a fresh draft with a new pick order and new sim results.
  const resetGame = () => {
@@ -1425,9 +1503,12 @@ export default function Home() {
  const myRoster = myLineup.filter(Boolean);
  const draftFinished = draftOrder.length > 0 && currentPick >= draftOrder.length;
  // The draft is actually running — picks can be made, teams can be "on the clock".
- // draftReady alone is NOT enough: in solo you sit on the board with draftReady
- // true and draftCountdown non-null until you hit Start Draft in the header.
- const draftLive = draftReady && draftCountdown === null;
+ // Solo: gated by the local Start Draft (draftCountdown sentinel) and pause.
+ // Multiplayer: gated by the host-controlled, Firebase-synced draftStarted/paused
+ // so every client agrees on when the draft is live.
+ const draftPausedEffective = gameMode === 'multiplayer' ? !!lobbyData?.paused : draftPaused;
+ const draftStartedEffective = gameMode === 'multiplayer' ? !!lobbyData?.draftStarted : (draftCountdown === null);
+ const draftLive = draftReady && draftStartedEffective && !draftPausedEffective;
 
  // Sim Draft — auto-completes entire remaining draft instantly
  const simEntireDraft = () => {
@@ -1484,7 +1565,7 @@ export default function Home() {
  // timeLeft state) avoids the stale-state race that made the next turn auto-pick
  // instantly after a timeout. Every turn always gets the full clock.
  useEffect(() => {
- if (!timerEnabled || draftTurn !== 0 || draftFinished || draftCountdown !== null || draftPaused) return;
+ if (!timerEnabled || draftTurn !== 0 || draftFinished || !draftLive) return;
  setTimeLeft(TIMER_SECONDS);
  let remaining = TIMER_SECONDS;
  const id = setInterval(() => {
@@ -1518,15 +1599,19 @@ export default function Home() {
  }
  }, 1000);
  return () => clearInterval(id);
- }, [draftTurn, draftCountdown, timerEnabled, draftFinished, draftPaused]); // eslint-disable-line react-hooks/exhaustive-deps
+ }, [draftTurn, timerEnabled, draftFinished, draftLive]); // eslint-disable-line react-hooks/exhaustive-deps
 
  // My team context — derived once per render, shared across all post-draft panels
  const myAbbr = userTeamIndex !== null ? teamAbbreviations[userTeamIndex] : null;
  const myTeamColor = myAbbr ? (TEAM_COLORS[myAbbr] || '#222') : '#222';
  // Human opponents (multiplayer) — used to subtly acknowledge their teams
- // throughout the standings and playoff bracket.
+ // throughout the standings and playoff bracket. Only players who are actually
+ // still here: someone who left had their entry removed, and someone who dropped
+ // is online:false. Either way their team reverts to looking like any other AI,
+ // since that is exactly what is drafting and playing it from then on.
+ const presentPlayers = Object.values(lobbyData?.players || {}).filter(p => p.online !== false);
  const opponentInfo = gameMode === 'multiplayer'
-   ? Object.values(lobbyData?.players || {})
+   ? presentPlayers
        .filter(p => p.teamIndex >= 0 && p.teamIndex !== userTeamIndex)
        .map(p => ({ abbr: teamAbbreviations[p.teamIndex], name: p.name }))
    : [];
@@ -1665,7 +1750,7 @@ export default function Home() {
    setAiTendencies(lobbyData.aiTendencies || generateTendencies());
    if (lobbyData.simSalt) setSimSalt(lobbyData.simSalt);
    setTimerEnabled(true);       // 30s pick clock in multiplayer
-   setDraftCountdown(5);        // 5s countdown before the draft begins
+   // No pre-draft countdown — the host starts/pauses/sims from the board header.
    lastAiPickRef.current = -1;  // reset host AI-pick dedupe for the new draft
    writtenNamesRef.current = new Set();
    setDraftReady(true);
@@ -1735,7 +1820,8 @@ export default function Home() {
  // lastAiPickRef so a tick that fires before Firebase reflects the last write
  // doesn't double-write. Assigned every render so it always sees fresh state.
  aiTickRef.current = () => {
-   if (gameMode !== 'multiplayer' || !draftReady || draftCountdown !== null) return;
+   if (gameMode !== 'multiplayer' || !draftReady) return;
+   if (!lobbyData?.draftStarted || lobbyData?.paused) return; // host started & not paused
    if (lobbyPlayerId !== lobbyData?.host || lobbyData?.status !== 'drafting') return;
    const fullOrder = lobbyData.fullOrder || [];
    const fbPick = lobbyData.currentPick || 0;
@@ -1747,7 +1833,9 @@ export default function Home() {
    // player. (An online-but-idle player is covered by the stall-guard below.)
    if (new Set(lobbyData.humanTeams || []).has(teamIdx)) {
      const owner = Object.values(lobbyData.players || {}).find(p => p.teamIndex === teamIdx);
-     if (!owner || owner.online !== false) return; // online human — wait for their pick
+     // Only an owner who is actually there is worth waiting for. Offline (dropped
+     // connection) or gone entirely (left the lobby) both fall through to the AI.
+     if (owner && owner.online !== false) return;
    }
    const all = allPlayersRef.current;
    if (!all.length) return;
@@ -1791,7 +1879,8 @@ export default function Home() {
  // the pick clock + a buffer (their tab froze, lost connection without firing
  // onDisconnect, etc.), the host auto-drafts for them so the draft can't hang.
  useEffect(() => {
-   if (gameMode !== 'multiplayer' || !draftReady || draftCountdown !== null) return;
+   if (gameMode !== 'multiplayer' || !draftReady) return;
+   if (!lobbyData?.draftStarted || lobbyData?.paused) return; // host started & not paused
    if (lobbyPlayerId !== lobbyData?.host || lobbyData?.status !== 'drafting') return;
    const fullOrder = lobbyData.fullOrder || [];
    const fbPick = lobbyData.currentPick || 0;
@@ -1820,7 +1909,7 @@ export default function Home() {
      }
    }, TIMER_SECONDS * 1000 + 6000); // pick clock + 6s grace
    return () => clearTimeout(timer);
- }, [lobbyData?.currentPick, lobbyData?.status, draftReady, draftCountdown]); // eslint-disable-line react-hooks/exhaustive-deps
+ }, [lobbyData?.currentPick, lobbyData?.status, draftReady, lobbyData?.draftStarted, lobbyData?.paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
  // Click player in pool
  const handlePoolClick = (player) => {
@@ -2743,9 +2832,10 @@ export default function Home() {
  <div style={{ flex: 1 }}>
  <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>2026–27 Season</div>
  <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>The Draft</div>
+ {gameMode === 'multiplayer' && lobbyNote && <div style={{ ...hostLeftNote, marginTop: '4px' }}>{lobbyNote}</div>}
  </div>
  {!draftFinished && <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
- {onClock && timerEnabled && draftCountdown === null && (
+ {onClock && timerEnabled && (
  <span style={{
  fontSize: '0.9rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums', letterSpacing: '0.04em', color: '#fff',
  background: timeLeft <= 5 ? '#d00' : timeLeft <= 10 ? '#E85D20' : 'rgba(0,0,0,0.3)',
@@ -2753,22 +2843,37 @@ export default function Home() {
  animation: timeLeft <= 5 ? 'pulse 0.5s infinite' : 'none',
  }}>{timeLeft}s</span>
  )}
- {draftCountdown !== null ? (
- gameMode === 'multiplayer' ? (
- <span style={{ fontSize: '1.2rem', fontWeight: '900', color: '#fff', fontVariantNumeric: 'tabular-nums', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>{draftCountdown}</span>
- ) : (
- <button onClick={() => setDraftCountdown(null)} style={{ padding: '8px 18px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap' }}>Start Draft</button>
- )
- ) : (
- <>
- {gameMode !== 'multiplayer' && (
- <button onClick={() => setDraftPaused(p => !p)} style={{ padding: '8px 16px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', color: '#fff', cursor: 'pointer', whiteSpace: 'nowrap', textShadow: '0 1px 4px rgba(0,0,0,0.6)' }}>{draftPaused ? 'Resume Draft' : 'Pause Draft'}</button>
- )}
- {(gameMode !== 'multiplayer' || lobbyPlayerId === lobbyData?.host) && (
- <button onClick={simEntireDraft} style={{ padding: '8px 18px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap' }}>Sim Draft</button>
- )}
- </>
- )}
+ {(() => {
+   const pillBtn = { padding: '8px 18px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap' };
+   const darkBtn = { padding: '8px 16px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', color: '#fff', cursor: 'pointer', whiteSpace: 'nowrap', textShadow: '0 1px 4px rgba(0,0,0,0.6)' };
+   const waiting = { fontSize: '0.78rem', fontWeight: '700', color: 'rgba(255,255,255,0.85)', whiteSpace: 'nowrap', textShadow: '0 1px 4px rgba(0,0,0,0.5)' };
+   if (gameMode === 'multiplayer') {
+     const isHost = lobbyPlayerId === lobbyData?.host;
+     if (isHost) {
+       return !lobbyData?.draftStarted ? (
+         <button style={pillBtn} onClick={() => update(ref(db, `lobbies/${lobbyCode}`), { draftStarted: true })}>Start Draft</button>
+       ) : (
+         <>
+           <button style={darkBtn} onClick={() => update(ref(db, `lobbies/${lobbyCode}`), { paused: !lobbyData?.paused })}>{lobbyData?.paused ? 'Resume Draft' : 'Pause Draft'}</button>
+           <button style={pillBtn} onClick={simEntireDraft}>Sim Draft</button>
+         </>
+       );
+     }
+     // guest — mirrors the host's control state
+     if (!lobbyData?.draftStarted) return <span style={waiting}>Waiting for host to start the draft…</span>;
+     if (lobbyData?.paused) return <span style={waiting}>Paused by host</span>;
+     return null;
+   }
+   // solo
+   return draftCountdown !== null ? (
+     <button style={pillBtn} onClick={() => setDraftCountdown(null)}>Start Draft</button>
+   ) : (
+     <>
+       <button style={darkBtn} onClick={() => setDraftPaused(p => !p)}>{draftPaused ? 'Resume Draft' : 'Pause Draft'}</button>
+       <button style={pillBtn} onClick={simEntireDraft}>Sim Draft</button>
+     </>
+   );
+ })()}
  </div>}
  </div>
  )}
@@ -2787,7 +2892,9 @@ export default function Home() {
  {baseDraftOrder.map((teamIndex, pickPosition) => {
  const abbr = teamAbbreviations[teamIndex];
  const isUser = teamIndex === userTeamIndex;
- const humanTeamIndexes = gameMode === 'multiplayer' ? new Set(lobbyData?.humanTeams || []) : new Set([userTeamIndex]);
+ // Present players, not the frozen humanTeams list — a team whose owner walked
+ // out drops its badge and its highlight and reads as AI, which it now is.
+ const humanTeamIndexes = gameMode === 'multiplayer' ? new Set(presentPlayers.map(p => p.teamIndex)) : new Set([userTeamIndex]);
  const isOtherHuman = !isUser && humanTeamIndexes.has(teamIndex);
  const isHuman = isUser || isOtherHuman;
  const slots = isUser ? myLineup : buildSlots(aiTeams[teamIndex] || []);
@@ -2798,11 +2905,12 @@ export default function Home() {
  key={teamIndex}
  ref={isUser ? userCardRef : null}
  style={{
- border: isUser ? `2px solid ${teamColor}` : isOtherHuman ? `2px solid ${teamColor}99` : `1px solid ${teamColor}44`,
- borderLeft: `3px solid ${teamColor}`,
+ // Your team reads loudest, other humans sit between you and the AI teams.
+ border: isUser ? `2px solid ${teamColor}` : isOtherHuman ? `1px solid ${teamColor}66` : `1px solid ${teamColor}44`,
+ borderLeft: isUser ? `4px solid ${teamColor}` : `3px solid ${teamColor}`,
  borderRadius: '6px',
  padding: '0.25rem 0.4rem',
- backgroundColor: isUser ? `${teamColor}22` : isOtherHuman ? `${teamColor}12` : `${teamColor}08`,
+ backgroundColor: isUser ? `${teamColor}2e` : isOtherHuman ? `${teamColor}0e` : `${teamColor}08`,
  boxShadow: isUser
    ? (draftLive && draftTurn === 0 && !pickingPhase ? `0 0 0 2px ${teamColor}, 0 4px 18px ${teamColor}66` : `0 2px 12px ${teamColor}44`)
    : 'none',
@@ -3723,9 +3831,16 @@ export default function Home() {
  </button>
  ) : gameMode === 'multiplayer' ? (
  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+ {/* Host walked out — there is no lobby to run it back with, so Leave is the
+     only way out. Promoted to the solid button since it's now the primary action. */}
+ {lobbyNote && <span style={hostLeftNote}>{lobbyNote}</span>}
  <button
  onClick={leaveLobby}
- style={{
+ style={lobbyData?.hostLeft ? {
+ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px',
+ border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+ background: 'rgba(255,255,255,0.95)', color: '#111',
+ } : {
  padding: '8px 16px', fontSize: '0.78rem', fontWeight: '800', borderRadius: '8px',
  border: '1px solid rgba(255,255,255,0.35)', cursor: 'pointer', whiteSpace: 'nowrap',
  background: 'rgba(0,0,0,0.18)', color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,0.6)',
@@ -3733,6 +3848,7 @@ export default function Home() {
  >
  Leave
  </button>
+ {!lobbyData?.hostLeft && (
  <button
  onClick={toggleRematchReady}
  style={{
@@ -3744,6 +3860,7 @@ export default function Home() {
  >
  {myRematchReady ? `Ready · ${rematchReadyCount}/${lobbyPlayerCount}` : 'Run it back →'}
  </button>
+ )}
  </div>
  ) : (
  <button

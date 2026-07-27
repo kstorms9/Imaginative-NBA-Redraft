@@ -57,6 +57,17 @@
         "showStandings": { ".validate": "newData.isBoolean()" },
         "showSummary":   { ".validate": "newData.isBoolean()" },
 
+        "draftStarted":  { ".validate": "newData.isBoolean()" },
+        "paused":        { ".validate": "newData.isBoolean()" },
+        // Names of players who walked out, shown to whoever is left. hostLeft
+        // doubles as the "no rematch" gate, so any non-empty value blocks it.
+        "hostLeft":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+
+        // Keyed by player id, not a single value: two guests dropping in one
+        // draft must both be recorded, and a repeat of the same name would
+        // otherwise be an identical write that fires no change event.
+        "playerLeft": { "$pid": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" } },
+
         "$other": { ".validate": false }
       }
     }
