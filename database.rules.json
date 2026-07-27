@@ -7,6 +7,18 @@
     // load, so auth.uid exists before anyone can reach a lobby. A player's id
     // in `players` IS their uid — that is what lets these rules tell one
     // player from another instead of just checking that the code looks valid.
+    // One holder per name. The claim IS the check: writing your uid succeeds
+    // only if the name is unowned or already yours, so two people submitting
+    // the same name at the same instant cannot both win — the loser's write is
+    // simply rejected. Releasing (deleting) is likewise limited to the holder.
+    "usernames": {
+      "$name": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || data.val() === auth.uid)",
+        ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 128)"
+      }
+    },
+
     "lobbies": {
       "$code": {
         ".read": "auth != null && $code.matches(/^[A-Z0-9]{6}$/)",

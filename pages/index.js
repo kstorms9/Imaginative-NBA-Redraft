@@ -968,6 +968,8 @@ export default function Home() {
  // one this session is not being welcomed *back*.
  const [returningUser, setReturningUser] = useState(false);
  const [nameInput, setNameInput] = useState('');
+ const [nameError, setNameError] = useState('');
+ const [nameChecking, setNameChecking] = useState(false);
  const [showStandings, setShowStandings] = useState(false);
  const [showSummary, setShowSummary] = useState(false);
  const [projections, setProjections] = useState([]);
@@ -1082,7 +1084,14 @@ export default function Home() {
    setHistorySaved(false);
  };
 
- // ── Lobby helpers ─────────────────────────────────────────────────────────────
+ // ── Username helpers ─────────────────────────────────────────────────────────
+// Names are compared case-insensitively, so "Kelly" and "kelly" are the same
+// claim. Spaces become underscores purely to make a legal database key, and the
+// input forbids underscores so "a b" and "a_b" can never collide.
+const USERNAME_OK = /^[A-Za-z0-9 -]{1,20}$/;
+const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
+
+// ── Lobby helpers ─────────────────────────────────────────────────────────────
  // Always exactly 6 chars — the database rules require /^[A-Z0-9]{6}$/, and
  // Math.random().toString(36) is occasionally too short to slice 6 out of.
  // Alphabet omits O/0 and I/1, which get misread when reading a code aloud.
@@ -1102,6 +1111,42 @@ export default function Home() {
      [`players/${playerId}`]: null,
      [`playerLeft/${playerId}`]: { name, at: serverTimestamp() },
    });
+ };
+
+ // Claims a name for this browser's identity. Resolves to true when the name is
+ // now yours, false when someone else already holds it — the database decides,
+ // not a lookup beforehand, so simultaneous submissions can't both succeed.
+ // Shared by the button and the Enter key. Nothing is saved locally until the
+ // name is actually held, so what is on this browser always matches the registry.
+ const submitUsername = async () => {
+   const name = nameInput.trim();
+   if (!USERNAME_OK.test(name)) { setNameError('Letters, numbers, spaces and hyphens only.'); return; }
+   if (!authUid) { setNameError('Still connecting — try again in a second.'); return; }
+   setNameChecking(true);
+   const ok = await claimUsername(name);
+   setNameChecking(false);
+   if (!ok) { setNameError('That name is taken. Pick another one.'); return; }
+   if (username && usernameKey(username) !== usernameKey(name)) releaseUsername(username);
+   setUsername(name);
+   localStorage.setItem('my5_username', name);
+   setNameError('');
+   setShowNameModal(false);
+ };
+
+ const claimUsername = async (name) => {
+   if (!authUid) return false;
+   try {
+     await set(ref(db, `usernames/${usernameKey(name)}`), authUid);
+     return true;
+   } catch {
+     return false;
+   }
+ };
+
+ // Give up the previous name so it becomes available to everyone else again.
+ const releaseUsername = async (name) => {
+   if (!name || !authUid) return;
+   try { await remove(ref(db, `usernames/${usernameKey(name)}`)); } catch {}
  };
 
  const createLobby = async () => {
@@ -1438,7 +1483,22 @@ export default function Home() {
  useEffect(() => {
    try { setSeasonHistory(JSON.parse(localStorage.getItem('my5_season_history') || '[]')); } catch {}
    try { setCustomHeadshots(JSON.parse(localStorage.getItem('my5_custom_headshots') || '{}')); } catch {}
-   authReady.then(uid => setAuthUid(uid));
+   authReady.then(uid => {
+     setAuthUid(uid);
+     // Names saved before the registry existed, or claimed by someone else in
+     // the meantime, are settled here: the claim either confirms the name is
+     // still yours or bounces you back to the picker to choose a new one.
+     const saved = localStorage.getItem('my5_username');
+     const fresh = new URLSearchParams(window.location.search).has('newplayer');
+     if (!uid || !saved || fresh) return;
+     set(ref(db, `usernames/${usernameKey(saved)}`), uid).catch(() => {
+       localStorage.removeItem('my5_username');
+       setUsername('');
+       setNameInput('');
+       setNameError('Someone else has that name now — pick a new one.');
+       setShowNameModal(true);
+     });
+   });
    const savedName = localStorage.getItem('my5_username');
    // Trim on the way in too — a name saved before the input was capped would
    // otherwise keep failing every lobby write it is used for.
@@ -1992,28 +2052,20 @@ export default function Home() {
          // Without it a longer name saves locally, then every lobby write is
          // silently rejected and multiplayer just never works for that person.
          maxLength={20}
-         onChange={e => setNameInput(e.target.value)}
-         onKeyDown={e => {
-           if (e.key === 'Enter' && nameInput.trim()) {
-             const name = nameInput.trim();
-             setUsername(name);
-             localStorage.setItem('my5_username', name);
-             setShowNameModal(false);
-           }
-         }}
+         // Letters, numbers, spaces and hyphens only — anything else either
+         // cannot be a database key or would make two different names collide.
+         onChange={e => { setNameInput(e.target.value.replace(/[^A-Za-z0-9 -]/g, '')); setNameError(''); }}
+         onKeyDown={e => { if (e.key === 'Enter') submitUsername(); }}
          placeholder="Enter a username..."
-         style={{ width: '100%', padding: '0.7rem 1rem', borderRadius: '10px', border: '1.5px solid #e0e0e0', fontSize: '0.9rem', fontWeight: '700', outline: 'none', boxSizing: 'border-box', marginBottom: '0.75rem', textAlign: 'center' }}
+         style={{ width: '100%', padding: '0.7rem 1rem', borderRadius: '10px', border: `1.5px solid ${nameError ? '#e03' : '#e0e0e0'}`, fontSize: '0.9rem', fontWeight: '700', outline: 'none', boxSizing: 'border-box', marginBottom: nameError ? '0.4rem' : '0.75rem', textAlign: 'center' }}
        />
+       {nameError && <div style={{ fontSize: '0.7rem', color: '#e03', fontWeight: '700', marginBottom: '0.6rem' }}>{nameError}</div>}
        <button
-         onClick={() => {
-           const name = nameInput.trim() || 'GM';
-           setUsername(name);
-           localStorage.setItem('my5_username', name);
-           setShowNameModal(false);
-         }}
-         style={{ width: '100%', padding: '0.7rem', borderRadius: '10px', background: 'linear-gradient(135deg, #1c1c1c 0%, #555 50%, #e8e8e8 100%)', border: 'none', color: '#fff', fontSize: '0.85rem', fontWeight: '800', cursor: 'pointer', letterSpacing: '0.04em', textShadow: '0 1px 3px rgba(0,0,0,0.4)' }}
+         onClick={submitUsername}
+         disabled={nameChecking}
+         style={{ width: '100%', padding: '0.7rem', borderRadius: '10px', background: 'linear-gradient(135deg, #1c1c1c 0%, #555 50%, #e8e8e8 100%)', border: 'none', color: '#fff', fontSize: '0.85rem', fontWeight: '800', cursor: nameChecking ? 'wait' : 'pointer', letterSpacing: '0.04em', textShadow: '0 1px 3px rgba(0,0,0,0.4)', opacity: nameChecking ? 0.7 : 1 }}
        >
-         Let's Go
+         {nameChecking ? 'Checking…' : "Let's Go"}
        </button>
      </div>
    </div>
