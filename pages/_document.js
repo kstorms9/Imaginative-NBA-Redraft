@@ -20,16 +20,16 @@ export default function Document() {
         <meta property="og:type" content="website" />
         <meta property="og:title" content="MY 5 — NBA Simulation" />
         <meta property="og:description" content="Pick your 5, simulate the season, chase a title. 30 teams, snake draft, full playoff bracket." />
-        <meta property="og:image" content="/og-image.png" />
+        <meta property="og:image" content="https://my5nba.vercel.app/og-image.png" />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:url" content="https://nba-fantasy-draft.vercel.app" />
+        <meta property="og:url" content="https://my5nba.vercel.app" />
 
         {/* ── Twitter Card ── */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="MY 5 — NBA Simulation" />
         <meta name="twitter:description" content="Pick your 5, simulate the season, chase a ring." />
-        <meta name="twitter:image" content="/og-image.png" />
+        <meta name="twitter:image" content="https://my5nba.vercel.app/og-image.png" />
       </Head>
       <body>
         <Main />
