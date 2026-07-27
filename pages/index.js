@@ -2163,7 +2163,10 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
 
  {/* Name Modal */}
  {showNameModal && (
-   <div onClick={() => { if (username) setShowNameModal(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+   /* The front door is opaque: on a first visit there is nothing behind worth
+      showing, and a half-visible mode picker just reads as clutter. Renaming
+      from inside a game blurs instead, so you keep your place. */
+   <div onClick={() => { if (username) setShowNameModal(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: nameMode === 'edit' ? 'rgba(0,0,0,0.45)' : '#b0b0b0', backdropFilter: nameMode === 'edit' ? 'blur(2px)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
      {/* Wide enough for the headline to hold one line at the front door; editing
          a name has no headline, so it shrinks back to a normal dialog. */}
      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: nameMode === 'edit' ? '2rem 2rem 1.7rem' : '2.2rem 2.4rem', maxWidth: nameMode === 'edit' ? '330px' : '500px', width: '100%', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center', position: 'relative' }}>
