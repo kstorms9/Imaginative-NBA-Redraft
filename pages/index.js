@@ -2163,7 +2163,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
 
  {/* Name Modal */}
  {showNameModal && (
-   <div onClick={() => { if (username) setShowNameModal(false); }} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+   <div onClick={() => { if (username) setShowNameModal(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
      {/* Wide enough for the headline to hold one line at the front door; editing
          a name has no headline, so it shrinks back to a normal dialog. */}
      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: nameMode === 'edit' ? '2rem 2rem 1.7rem' : '2.2rem 2.4rem', maxWidth: nameMode === 'edit' ? '330px' : '500px', width: '100%', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center', position: 'relative' }}>
@@ -2252,7 +2252,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
 
  {/* Titles modal — opened from the Titles badge; mirrors the username modal */}
  {showTitlesModal && (
-   <div onClick={() => setShowTitlesModal(false)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+   <div onClick={() => setShowTitlesModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: '2.2rem 2rem', maxWidth: '380px', width: '100%', maxHeight: '82vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center', position: 'relative' }}>
        <button onClick={() => setShowTitlesModal(false)} style={{ position: 'absolute', top: '1.1rem', right: '1.2rem', fontSize: '1.2rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer' }}>×</button>
        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '1.4rem', border: '1px solid #eee' }}>
