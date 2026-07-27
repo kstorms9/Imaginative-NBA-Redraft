@@ -2402,9 +2402,15 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  .h2h-teams { flex-direction: column !important; }
  .h2h-center { width: 100% !important; border-left: none !important; border-right: none !important; border-top: 1px solid #ececec; border-bottom: 1px solid #ececec; flex-direction: row !important; justify-content: space-around; padding: 0.6rem 1rem !important; }
 
+ /* Headers wrap on a narrow screen, so the centred title has to stop being
+    pinned to the middle or it sits underneath the stacked buttons. */
+ .hdr-center { position: static !important; transform: none !important; left: auto !important; width: 100% !important; justify-content: center !important; text-align: center !important; order: 3; }
+ .hdr-spacer { display: none !important; }
+ .results-header { flex-wrap: wrap !important; justify-content: center !important; row-gap: 0.5rem !important; }
+
  /* Playoffs */
  .bracket-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 0.5rem; }
- .playoff-header { flex-wrap: wrap !important; gap: 0.5rem !important; }
+ .playoff-header { flex-wrap: wrap !important; gap: 0.5rem !important; justify-content: center !important; row-gap: 0.5rem !important; }
  .matchup-card { max-width: 100% !important; margin: 0 0 0.9rem !important; }
  .finals-mvp { width: 260px !important; height: 95px !important; margin-top: -6rem !important; }
 
@@ -2817,11 +2823,11 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
      they hold position regardless of how wide the buttons either side are. */}
    {/* Season line and title centred on the bar, independent of the
        buttons either side. */}
-   <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+   <div className="hdr-center" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
      <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>{`Round ${Math.floor(currentPick / 30) + 1} · On the Clock`}</div>
      <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Make Your Pick</div>
    </div>
-   <div style={{ flex: 1 }} />
+   <div className="hdr-spacer" style={{ flex: 1 }} />
  {timerEnabled && (
  <span style={{
  fontSize: '0.9rem', fontWeight: '900', fontVariantNumeric: 'tabular-nums',
@@ -3264,11 +3270,11 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    </button>
    {/* Season line and title centred on the bar, independent of the
        buttons either side. */}
-   <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+   <div className="hdr-center" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
      <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>October – April</div>
      <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Your Season</div>
    </div>
-   <div style={{ flex: 1 }} />
+   <div className="hdr-spacer" style={{ flex: 1 }} />
    <button onClick={() => setShowStandings(true)} style={{ padding: '8px 20px', fontSize: '0.82rem', fontWeight: '800', borderRadius: '8px', border: 'none', cursor: 'pointer', background: 'rgba(255,255,255,0.95)', color: '#111', whiteSpace: 'nowrap', flexShrink: 0 }}>
      Around the League →
    </button>
@@ -3614,11 +3620,11 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    </button>
    {/* Season line and title centred on the bar, independent of the
        buttons either side. */}
-   <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+   <div className="hdr-center" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
      <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>82 Game Recap</div>
      <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>Around the League</div>
    </div>
-   <div style={{ flex: 1 }} />
+   <div className="hdr-spacer" style={{ flex: 1 }} />
    <button
    onClick={() => {
    if (!playoffData) {
@@ -4046,11 +4052,11 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  </button>
    {/* Season line and title centred on the bar, independent of the
        buttons either side. */}
-   <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
+   <div className="hdr-center" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', textAlign: 'center' }}>
      <div style={{ fontSize: '0.48rem', fontWeight: '800', letterSpacing: '0.2em', color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', marginBottom: '3px', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }}>Postseason</div>
      <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>NBA Playoffs</div>
    </div>
-   <div style={{ flex: 1 }} />
+   <div className="hdr-spacer" style={{ flex: 1 }} />
  {playoffPhase < 4 ? (
  <button
  onClick={() => {
