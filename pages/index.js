@@ -998,6 +998,11 @@ export default function Home() {
  // Viewport flag so the playoff bracket can swap to a vertical mobile layout
  // instead of a horizontally-scrolling fan. Matches the 700px CSS breakpoint.
  const [isMobile, setIsMobile] = useState(false);
+ const [viewportW, setViewportW] = useState(1200);
+ // Scale a panel down until it fits, instead of leaving a narrow screen parked
+ // in the top-left corner of something wider than the viewport. Each panel
+ // passes the width it was designed at. Floored so nothing becomes unreadable.
+ const fitZoom = (design) => (!isMobile && viewportW < design ? Math.max(0.55, viewportW / design) : 1);
  // Loaded from localStorage after mount, not in the initializer — this page is
  // statically prerendered, so reading storage during render makes the server's
  // HTML ({}) disagree with the client's and trips a hydration mismatch.
@@ -1502,10 +1507,11 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  // Track viewport width for the responsive playoff bracket
  useEffect(() => {
    const mq = window.matchMedia('(max-width: 700px)');
-   const update = () => setIsMobile(mq.matches);
+   const update = () => { setIsMobile(mq.matches); setViewportW(window.innerWidth); };
    update();
+   window.addEventListener('resize', update);
    mq.addEventListener('change', update);
-   return () => mq.removeEventListener('change', update);
+   return () => { mq.removeEventListener('change', update); window.removeEventListener('resize', update); };
  }, []);
 
  // Filter player pool
@@ -2592,7 +2598,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
        marginBottom: '1.5rem', background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
        borderRadius: '14px', padding: '1.1rem 1.4rem', display: 'flex', alignItems: 'center', gap: '1rem',
        position: 'relative', overflow: 'hidden', boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
-       maxWidth: '1080px', margin: '0 auto 1.5rem',
+       maxWidth: '1080px', margin: '0 auto 1.5rem', zoom: fitZoom(1120),
      }}>
        <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
    <button onClick={leaveLobby} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
@@ -2625,7 +2631,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
        const takenIndexes = new Set(Object.entries(lobbyData.players || {}).filter(([pid, p]) => p.teamIndex >= 0 && pid !== lobbyPlayerId).map(([, p]) => p.teamIndex));
        const myPick = lobbyData.players?.[lobbyPlayerId]?.teamIndex;
        return (
-         <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem', maxWidth: '1080px', margin: '0 auto' }}>
+         <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem', maxWidth: '1080px', margin: '0 auto', zoom: fitZoom(1120) }}>
            {teamAbbreviations.map((abbr, index) => {
              const color = TEAM_COLORS[abbr] || '#888';
              const taken = takenIndexes.has(index);
@@ -2734,7 +2740,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    marginBottom: '1.5rem', background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
    borderRadius: '14px', padding: '1.1rem 1.4rem', display: 'flex', alignItems: 'center', gap: '1rem',
    position: 'relative', overflow: 'hidden', boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
-   maxWidth: '1080px', margin: '0 auto 1.5rem',
+   maxWidth: '1080px', margin: '0 auto 1.5rem', zoom: fitZoom(1120),
  }}>
    <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
    <button onClick={() => { setGameMode(null); setLobbyScreen(null); setLobbyError(''); }} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
@@ -2755,7 +2761,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
      )}
    </div>
  </div>
- <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem', maxWidth: '1080px', margin: '0 auto' }}>
+ <div className="team-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.75rem', maxWidth: '1080px', margin: '0 auto', zoom: fitZoom(1120) }}>
  {teamAbbreviations.map((abbr, index) => {
  const color = TEAM_COLORS[abbr] || '#888';
  return (
@@ -2800,7 +2806,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  const color = TEAM_COLORS[abbr] || '#222';
  const draftSlot = (baseDraftOrder || []).indexOf(userTeamIndex) + 1;
  return (
- <div className="confirm-wrap" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '84vh', padding: '1.25rem' }}>
+ <div className="confirm-wrap" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '84vh', padding: '1.25rem', zoom: fitZoom(560) }}>
  <div className="confirm-card" style={{ width: '100%', maxWidth: '400px', background: '#fff', borderRadius: '20px', border: '1px solid #ececec', boxShadow: '0 14px 44px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
  {/* Team-tinted header */}
  <div className="confirm-hero" style={{ background: `linear-gradient(160deg, ${color}1f 0%, ${color}0a 55%, transparent 100%)`, padding: '1.6rem 1.5rem 1.3rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.95rem', borderBottom: '1px solid #f0f0f0' }}>
@@ -2864,7 +2870,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  display: 'flex', alignItems: 'center', gap: '1rem', position: 'relative', overflow: 'hidden',
  boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
  // Matches the board below so the two line up on a wide screen.
- maxWidth: '1240px', margin: '0 auto 1.5rem',
+ maxWidth: '1240px', margin: '0 auto 1.5rem', zoom: fitZoom(1280),
  }}>
  <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
  <button
@@ -2897,7 +2903,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  </div>
  {/* Same cap as the header above, so the lineup and pool sit under it rather
      than running wider than it on a big screen. */}
- <div className="draft-layout" style={{ display: 'flex', gap: '2rem', marginBottom: '2rem', maxWidth: '1240px', margin: '0 auto 2rem' }}>
+ <div className="draft-layout" style={{ display: 'flex', gap: '2rem', marginBottom: '2rem', maxWidth: '1240px', margin: '0 auto 2rem', zoom: fitZoom(1280) }}>
 
  {/* My Lineup */}
  <div style={{ minWidth: '280px' }}>
@@ -3102,7 +3108,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  display: 'flex', alignItems: 'center', gap: '1rem', position: 'relative', overflow: 'hidden',
  boxShadow: '0 4px 24px rgba(0,0,0,0.22)', minHeight: '68px',
  // Matches the board below so the two line up on a wide screen.
- maxWidth: '1240px', margin: '0 auto 1.5rem',
+ maxWidth: '1240px', margin: '0 auto 1.5rem', zoom: fitZoom(1280),
  }}>
  <div style={{ position: 'absolute', top: '-40px', right: '60px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,200,50,0.07) 0%, transparent 70%)', pointerEvents: 'none' }} />
    <button onClick={leaveLobby} title="Back to game modes" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 11px', boxShadow: '0 1px 6px rgba(0,0,0,0.15)', flexShrink: 0, border: 'none', cursor: 'pointer' }}><span style={{ fontSize: '0.8rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', lineHeight: 1, background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span></button>
@@ -3168,6 +3174,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  // monitor; the header above is capped to match.
  maxWidth: '1240px',
  margin: '0 auto',
+ zoom: fitZoom(1280),
  }} className="draft-board"
  >
  {baseDraftOrder.map((teamIndex, pickPosition) => {
@@ -3303,7 +3310,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  const starS = star ? (teamSimStats(myLineup, (pl) => pl === star ? 'star' : 'starter').get(star.Name) || simStats(star, 'star')) : null;
 
  return (
- <div className="view-fade" style={{ padding: '1.5rem 2rem 2.5rem', maxWidth: '860px', margin: '0 auto' }}>
+ <div className="view-fade" style={{ padding: '1.5rem 2rem 2.5rem', maxWidth: '860px', margin: '0 auto', zoom: fitZoom(900) }}>
 
  {/* Header — dark hero */}
  <div className="results-header" style={{
@@ -3653,7 +3660,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  const allNBALabels = ['All-NBA First Team', 'All-NBA Second Team', 'All-NBA Third Team'];
 
  return (
- <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1000px', margin: '0 auto' }}>
+ <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1000px', margin: '0 auto', zoom: fitZoom(1040) }}>
 
  {/* Header — full-width dark hero, same format as playoffs page */}
  <div className="results-header" style={{
@@ -4084,7 +4091,14 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  })() : null;
 
  return (
- <div className="view-fade" style={{ padding: '1rem 1.5rem 2rem', maxWidth: '1072px' /* the bracket is 1016px + 48px padding, so the header spans it exactly */, margin: '0 auto', minHeight: '100vh' }}>
+ <div className="view-fade" style={{
+   padding: '1rem 1.5rem 2rem',
+   // The bracket is a fixed 1016px. Rather than dropping a narrow screen into
+   // the top-left corner of something wider than it, scale the whole panel to
+   // fit so the full picture is there the moment you arrive.
+   maxWidth: '1072px', margin: '0 auto', minHeight: '100vh',
+   zoom: !isMobile && viewportW < 1072 ? Math.max(0.5, viewportW / 1072) : 1,
+ }}>
 
  {/* Header — dark playoff hero */}
  <div className="playoff-header" style={{
