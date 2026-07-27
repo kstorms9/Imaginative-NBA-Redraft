@@ -1487,7 +1487,9 @@ export default function Home() {
    try { setSeasonHistory(JSON.parse(localStorage.getItem('my5_season_history') || '[]')); } catch {}
    try { setCustomHeadshots(JSON.parse(localStorage.getItem('my5_custom_headshots') || '{}')); } catch {}
    const savedName = localStorage.getItem('my5_username');
-   if (savedName) { setUsername(savedName); } else { setShowNameModal(true); }
+   // Trim on the way in too — a name saved before the input was capped would
+   // otherwise keep failing every lobby write it is used for.
+   if (savedName) { setUsername(savedName.slice(0, 20)); } else { setShowNameModal(true); }
  }, []);
 
  // When the user comes on the clock, only scroll if their card is actually
@@ -2026,6 +2028,10 @@ export default function Home() {
        <input
          autoFocus
          value={nameInput}
+         // Matches the 20-char cap the database rules enforce on players/$pid/name.
+         // Without it a longer name saves locally, then every lobby write is
+         // silently rejected and multiplayer just never works for that person.
+         maxLength={20}
          onChange={e => setNameInput(e.target.value)}
          onKeyDown={e => {
            if (e.key === 'Enter' && nameInput.trim()) {
