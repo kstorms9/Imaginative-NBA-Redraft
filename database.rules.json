@@ -22,11 +22,11 @@
         ".validate": "newData.hasChildren(['host', 'status', 'createdAt'])",
 
         // The host role is claimable, but only by someone already in the lobby,
-        // only for themselves, and only once the current host has actually gone
-        // (entry removed) or dropped (online: false). That is what makes host
-        // migration work without letting anyone simply take the role mid-draft.
+        // only for themselves, and only once the current host's entry is gone —
+        // leaving and dropping both delete it. That is what makes host migration
+        // work without letting anyone simply seize the role mid-draft.
         "host": {
-          ".write": "auth != null && newData.val() === auth.uid && root.child('lobbies').child($code).child('players').child(auth.uid).exists() && (data.val() === auth.uid || !root.child('lobbies').child($code).child('players').child(data.val()).exists() || root.child('lobbies').child($code).child('players').child(data.val()).child('online').val() === false)",
+          ".write": "auth != null && newData.val() === auth.uid && root.child('lobbies').child($code).child('players').child(auth.uid).exists() && (data.val() === auth.uid || !root.child('lobbies').child($code).child('players').child(data.val()).exists())",
           ".validate": "newData.isString() && newData.val().length <= 128"
         },
 
@@ -72,7 +72,6 @@
             "name":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
             "teamIndex": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() < 30" },
             "ready":     { ".validate": "newData.isBoolean()" },
-            "online":    { ".validate": "newData.isBoolean()" },
             "$other":    { ".validate": false }
           }
         },
@@ -100,7 +99,7 @@
         // has to allow the same claim window the `host` field does — at that
         // moment the writer is not the host yet.
         "hostLeft": {
-          ".write": "auth != null && root.child('lobbies').child($code).child('players').child(auth.uid).exists() && (root.child('lobbies').child($code).child('host').val() === auth.uid || !root.child('lobbies').child($code).child('players').child(root.child('lobbies').child($code).child('host').val()).exists() || root.child('lobbies').child($code).child('players').child(root.child('lobbies').child($code).child('host').val()).child('online').val() === false)",
+          ".write": "auth != null && root.child('lobbies').child($code).child('players').child(auth.uid).exists() && (root.child('lobbies').child($code).child('host').val() === auth.uid || !root.child('lobbies').child($code).child('players').child(root.child('lobbies').child($code).child('host').val()).exists())",
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20"
         },
 
@@ -108,7 +107,15 @@
         // announces anyone who dropped without getting the chance to.
         "playerLeft": {
           ".write": "auth != null && root.child('lobbies').child($code).child('host').val() === auth.uid",
-          "$pid": { ".write": "auth != null && $pid === auth.uid", ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" }
+          "$pid": {
+            ".write": "auth != null && $pid === auth.uid",
+            // Accepts the old bare-name string as well as {name, at}, so a page
+            // running older code can still record a departure.
+            ".validate": "(newData.isString() && newData.val().length > 0 && newData.val().length <= 20) || newData.hasChildren(['name'])",
+            "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+            "at":   { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
+          }
         },
 
         "$other": { ".validate": false }

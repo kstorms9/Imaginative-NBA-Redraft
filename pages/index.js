@@ -1,9 +1,8 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import Papa from 'papaparse';
-import { getPlayerStats, normalizeName } from '../lib/playerStats';
+import { getPlayerStats } from '../lib/playerStats';
 import { getHeadshotUrl } from '../lib/playerHeadshots';
 import { getCollegeStats } from '../lib/collegeStats';
-import { downloadShareCard, copyShareCard, generateShareCard } from '../lib/shareCard';
 import { db, authReady } from '../lib/firebase';
 import { ref, set, get, onValue, update, remove, onDisconnect, serverTimestamp } from 'firebase/database';
 
@@ -48,7 +47,12 @@ const TEAM_TITLES = {
 const LOGO_OVERRIDES = {
   HOU: 'https://a.espncdn.com/i/teamlogos/nba/500/hou.png',
 };
-const teamLogo = (abbr) => LOGO_OVERRIDES[abbr] || `/logos/${abbr}.png`;
+// Several callers pass an abbreviation that isn't resolved yet — `mvpTeam?.abbr`
+// before the MVP is known, `myAbbr` before a team is picked — which built
+// `/logos/undefined.png` and fired a 404 on every render. Hand back a
+// transparent pixel so nothing is requested at all.
+const BLANK_PNG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const teamLogo = (abbr) => (!abbr ? BLANK_PNG : LOGO_OVERRIDES[abbr] || `/logos/${abbr}.png`);
 
 // Deliberately quiet — sits on the dark header bars as an aside, never as an alert.
 const hostLeftNote = { fontSize: '0.68rem', fontWeight: '700', color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap', letterSpacing: '0.02em', textShadow: '0 1px 4px rgba(0,0,0,0.5)' };
@@ -305,33 +309,6 @@ const generatePlayoffMomentum = (abbrs, salt = 0) => {
 // ── Team narrative generator ──────────────────────────────────────────────────
 
 // Player-specific flavor — things a real fan would say
-const PLAYER_FLAVOR = {
- 'Stephen Curry': ['shot the lights out from everywhere — including some spots that have no business being on a basketball court', 'reminded everyone why he\'s the greatest shooter to ever lace \'em up', 'made it rain from logo distance like it was warm-ups'],
- 'LeBron James': ['proved Father Time is still scared of him', 'did his thing at 40 like it was nothing — and everyone just kind of accepted it at this point', 'carried the offense and still found time to make everyone around him better'],
- 'Nikola Jokić': ['casually racked up triple-doubles like they were layups', 'made everyone on the floor look smarter just by being out there', 'tortured defenses with passing angles nobody else even sees'],
- 'Luka Dončić': ['cooked defenders with that step-back like it was pre-installed in him', 'ran the offense from the moment he touched the ball — no one could take it from him', 'was a walking 30-8-8 and somehow made it look boring'],
- 'Giannis Antetokounmpo': ['ran through defenses like they were traffic cones', 'was unstoppable in the paint — and everyone knew it, and it still didn\'t matter', 'put up video game numbers and somehow got better as the season went on'],
- 'Joel Embiid': ['was a nightmare matchup every single night he suited up', 'dominated the paint on both ends and reminded people why he\'s a problem', 'when healthy, there\'s no one better in the post — and he was healthy'],
- 'Jayson Tatum': ['took over when it mattered and carried the load like a true number one', 'was money in the clutch — defenses keyed on him and he didn\'t care', 'had that quiet assassin thing going; you\'d look up and he already had 30'],
- 'Kevin Durant': ['was automatic — mid-range, three, floater, didn\'t matter', 'reminded everyone that at 7 feet with guard skills, there\'s no fair answer', 'scored whenever he wanted and kept it at a polite level'],
- 'Anthony Davis': ['locked down the paint and was the best two-way big on the floor', 'when he was engaged on both ends, this team was genuinely scary', 'dominated the glass and protected the rim like the old days'],
- 'Ja Morant': ['turned every possession into a highlight waiting to happen', 'attacked the rim with a recklessness that made opposing coaches sweat', 'was electric — the kind of player that sells jerseys even when you\'re losing'],
- 'Trae Young': ['shot from half-court and argued it was a reasonable attempt', 'ran the pick-and-roll as well as anyone in the league and absolutely knew it', 'piled up assists and kept defenses guessing all season long'],
- 'Anthony Edwards': ['had the swagger of someone who never lost a one-on-one in his life', 'was an absolute force of will on the offensive end', 'dunked on three guys, talked about it, and then did it again next possession'],
- 'Shai Gilgeous-Alexander': ['was silky smooth from start to finish — no wasted motion, all production', 'got to his spots and nobody could stop it, which seems unfair', 'quietly dropped 30 on any defense that didn\'t take him seriously'],
- 'Victor Wembanyama': ['blocked shots from angles that shouldn\'t exist at his wingspan', 'looked like the future of the position — scratch that, looked like the future of basketball', 'was a one-man defensive scheme and a legitimate offensive threat'],
- 'Damian Lillard': ['hit late-clock threes that should\'ve been fouls but weren\'t, and he knew it', 'was automatic from deep and made the fourth quarter his personal theater', 'carried the offensive load and came up big when the lights were brightest'],
- 'Devin Booker': ['was a scorer first and everything else second — and that was enough', 'had that Kobe energy in the mid-range that you just can\'t teach', 'went for it every night and more often than not, got it'],
- 'Kawhi Leonard': ['played killer defense and still averaged 28 — make it make sense', 'made the right play every possession like he\'d already seen how it ended', 'was stone cold on both ends; the most efficient two-way wing in the game'],
- 'Klay Thompson': ['caught fire and turned the crowd into a volcano on multiple occasions', 'stood in the corner and made teams pay every single time they forgot about him', 'scored 30 in a quarter on someone and didn\'t even change his facial expression'],
- 'Draymond Green': ['was the connective tissue that made everyone else better — and louder', 'defended every position, screamed about it, and somehow it worked', 'didn\'t score much but the team went sideways every time he sat down'],
- 'Russell Westbrook': ['attacked the rim like the basket owed him money', 'was a walking triple-double threat every night he stepped on the floor', 'brought the energy that woke up a sleepy team when they needed it most'],
- 'James Harden': ['got to the line so often it felt personal', 'ran the pick-and-roll and made defenses look foolish with his court vision', 'was a walking encyclopedia of offensive creation'],
- 'Michael Porter Jr.': ['brought in fans with that smooth shooting stroke from deep', 'was a forgotten man until suddenly he was dropping 25 on someone', 'stretched the floor and hit the big shot when you least expected it'],
- 'Karl-Anthony Towns': ['stretched the defense out to the three-point line with a big who could really shoot it', 'was a mismatch problem on offense that smaller bigs couldn\'t contain', 'put up numbers that made you question why he\'s not talked about more'],
- 'Rudy Gobert': ['made the paint a no-fly zone and wrecked opposing offenses without touching the scorer', 'was the anchor that made everyone else defend with confidence', 'grabbed every rebound in a three-foot radius and made it look like a habit'],
- 'Bam Adebayo': ['guarded every position and made it look like homework', 'was a Swiss army knife in the best way — playmaking big who could do everything', 'held the defense together every night he stepped on the floor'],
-};
 
 // Archetype-driven flavor. Each keyword group holds short, joinable CLAUSES
 // describing one facet of a player's game. A player's archetype usually hits
@@ -753,8 +730,6 @@ const broadCategory = (player) => {
 };
 
 // Which lineup slots can this player actually fill?
-const eligibleSlots = (player) =>
- LINEUP_SLOTS.filter((slot) => playerPositions(player).includes(slot));
 
 // Generate random tendency for each of 30 AI teams
 const generateTendencies = () => {
@@ -976,8 +951,6 @@ export default function Home() {
  const [pickingPhase, setPickingPhase] = useState(false); // true = pick screen, false = draft board
  // Out-of-position placement confirm: { label, playerName, onConfirm } or null
  const [posConfirm, setPosConfirm] = useState(null);
- const [sharePreviewUrl, setSharePreviewUrl] = useState(null);
- const [shareGenerating, setShareGenerating] = useState(false);
  const [gameMode, setGameMode] = useState(null); // null | 'solo' | 'multiplayer'
  const [lobbyScreen, setLobbyScreen] = useState(null); // null | 'home' | 'waiting'
  const [lobbyCode, setLobbyCode] = useState(null);
@@ -986,15 +959,14 @@ export default function Home() {
  // the two must never diverge.
  const [lobbyPlayerId, setLobbyPlayerId] = useState(null);
  const [authUid, setAuthUid] = useState(null);
- const [lobbyNameInput, setLobbyNameInput] = useState('');
  const [lobbyJoinInput, setLobbyJoinInput] = useState('');
  const [lobbyError, setLobbyError] = useState('');
  const [lobbyCopied, setLobbyCopied] = useState(false);
- // The hostLeft/playerLeft flags are permanent (hostLeft also gates the rematch),
- // but the note about them is a one-time heads-up — 5s when the flag first lands.
- const [lobbyNote, setLobbyNote] = useState('');
  const [username, setUsername] = useState('');
  const [showNameModal, setShowNameModal] = useState(false);
+ // True only when a name was already saved at load — someone who just picked
+ // one this session is not being welcomed *back*.
+ const [returningUser, setReturningUser] = useState(false);
  const [nameInput, setNameInput] = useState('');
  const [showStandings, setShowStandings] = useState(false);
  const [showSummary, setShowSummary] = useState(false);
@@ -1011,7 +983,6 @@ export default function Home() {
  // Deliberately NOT cleared by clearDraftAndSeason — it has to survive Play
  // Again, since the badge only exists on the team-selection screen.
  const [newRingPending, setNewRingPending] = useState(false);
- const [showHistory, setShowHistory] = useState(false);
  const [showTitlesModal, setShowTitlesModal] = useState(false);
  const [historySaved, setHistorySaved] = useState(false);
  // Viewport flag so the playoff bracket can swap to a vertical mobile layout
@@ -1061,7 +1032,6 @@ export default function Home() {
  const allPlayersRef = useRef([]); // original full player list, for rebuilding the pool on a new draft
  const prevLobbyStatusRef = useRef(null); // detect lobby status transitions in the listener
  const aiTickRef = useRef(null);     // latest "write next AI pick" action, driven by a worker metronome
- const seenLeftRef = useRef(null);   // playerLeft ids already announced (null = not seeded)
  const lastAiPickRef = useRef(-1);   // highest pick index the host has written (dedupe vs Firebase lag)
  const writtenNamesRef = useRef(new Set()); // player names the host wrote but Firebase may not reflect yet (dedupe by player)
 
@@ -1110,8 +1080,6 @@ export default function Home() {
    setTitleConfetti(false);
    setTitleConfettiFired(false);
    setHistorySaved(false);
-   setSharePreviewUrl(null);
-   setShareGenerating(false);
  };
 
  // ── Lobby helpers ─────────────────────────────────────────────────────────────
@@ -1125,10 +1093,21 @@ export default function Home() {
    return code;
  };
 
+ // A dropped connection is treated exactly like walking out: the server runs
+ // this the moment the socket dies, removing the player and recording who went.
+ // There is no half-present state to reason about and no way back into a draft
+ // in progress — the game is short, so the answer to dropping out is a new one.
+ const registerDisconnectExit = (code, playerId, name) => {
+   onDisconnect(ref(db, `lobbies/${code}`)).update({
+     [`players/${playerId}`]: null,
+     [`playerLeft/${playerId}`]: { name, at: serverTimestamp() },
+   });
+ };
+
  const createLobby = async () => {
    const playerId = authUid;
    if (!playerId) { setLobbyError('Still connecting — try again in a second'); return; }
-   const name = lobbyNameInput.trim() || username || 'Player';
+   const name = username || 'Player';
    const code = genLobbyCode();
    const order = generateSnakeDraftOrder();
    const salt = Math.floor(Math.random() * 1_000_000);
@@ -1144,7 +1123,7 @@ export default function Home() {
      currentPick: 0,
      picks: {},
      simSalt: salt,
-     players: { [playerId]: { name, teamIndex: -1, ready: false, online: true } },
+     players: { [playerId]: { name, teamIndex: -1, ready: false } },
    };
    // Seed local lobby data first so the waiting room renders the roster
    // immediately instead of flashing "Connecting…" until set() resolves.
@@ -1157,13 +1136,13 @@ export default function Home() {
    // wifi frame or a backgrounded mobile tab would kill everyone's game. It just
    // goes offline like anyone else, and the host-migration effect hands the role
    // to another player so the draft keeps advancing.
-   onDisconnect(ref(db, `lobbies/${code}/players/${playerId}/online`)).set(false);
+   registerDisconnectExit(code, playerId, name);
    await set(ref(db, `lobbies/${code}`), lobby);
  };
 
  const joinLobby = async () => {
    const code = lobbyJoinInput.trim().toUpperCase();
-   const name = lobbyNameInput.trim() || username || 'Player';
+   const name = username || 'Player';
    if (!code) { setLobbyError('Enter a code'); return; }
    if (!authUid) { setLobbyError('Still connecting — try again in a second'); return; }
    const snap = await get(ref(db, `lobbies/${code}`));
@@ -1172,12 +1151,11 @@ export default function Home() {
    if (data.status !== 'waiting') { setLobbyError('Game already started'); return; }
    if (Object.keys(data.players || {}).length >= 4) { setLobbyError('Lobby is full (4 max)'); return; }
    const playerId = authUid;
-   // Mark self offline on disconnect so the host can auto-draft for a dropped player
-   onDisconnect(ref(db, `lobbies/${code}/players/${playerId}/online`)).set(false);
-   await update(ref(db, `lobbies/${code}/players`), { [playerId]: { name, teamIndex: -1, ready: false, online: true } });
+   registerDisconnectExit(code, playerId, name);
+   await update(ref(db, `lobbies/${code}/players`), { [playerId]: { name, teamIndex: -1, ready: false } });
    // Seed local lobby data so the waiting room shows the roster immediately —
    // otherwise it flashes "Connecting…" for a frame until the listener's first snapshot.
-   setLobbyData({ ...data, players: { ...(data.players || {}), [playerId]: { name, teamIndex: -1, ready: false, online: true } } });
+   setLobbyData({ ...data, players: { ...(data.players || {}), [playerId]: { name, teamIndex: -1, ready: false } } });
    setLobbyCode(code);
    setLobbyPlayerId(playerId);
    setLobbyScreen('waiting');
@@ -1205,6 +1183,20 @@ export default function Home() {
  const myRematchReady = !!lobbyData?.rematch?.[lobbyPlayerId];
  const rematchReadyCount = Object.values(lobbyData?.rematch || {}).filter(Boolean).length;
  const lobbyPlayerCount = Object.keys(lobbyData?.players || {}).length;
+ // The lobby listener is subscribed once per lobbyCode, so anything it reads
+ // from state would be frozen at subscribe time. Kept fresh every render.
+ // Derived, not stored, and deliberately not time-boxed. Every attempt to show
+ // this only "for a few seconds" failed for a different reason each time — a
+ // missed moment, a state update that vanished, a clock that disagreed with the
+ // server's. Who left is a fact about this draft, so it simply stays on screen
+ // until the next draft clears playerLeft. Older clients wrote a bare name
+ // string rather than {name, at}; both are read so one stale page cannot make
+ // the departure invisible to everyone else.
+ const departedNames = Object.entries(lobbyData?.playerLeft || {})
+   .filter(([id]) => id !== lobbyPlayerId)
+   .map(([, e]) => (typeof e === 'string' ? e : e && e.name))
+   .filter(Boolean);
+ const lobbyNote = departedNames.length ? `${departedNames.join(' and ')} left the lobby` : '';
  const toggleRematchReady = () => {
    if (!lobbyCode || !lobbyPlayerId) return;
    set(ref(db, `lobbies/${lobbyCode}/rematch/${lobbyPlayerId}`), !myRematchReady);
@@ -1231,14 +1223,15 @@ export default function Home() {
      if (isHost && lobbyData?.status !== 'drafting') {
        update(ref(db, `lobbies/${code}`), { status: 'disbanded' });
      } else {
-       // Sticky flag holding the departed player's name — their `players` entry
-       // is about to be removed, so this is the only record of who walked out.
-       // `hostLeft` also gates the rematch (there is nobody to run it back with);
-       // `playerLeft` is purely a heads-up for whoever is still drafting.
-       update(ref(db, `lobbies/${code}`), isHost ? { hostLeft: myName } : { [`playerLeft/${pid}`]: myName });
-       // Drop the pending onDisconnect first, or closing the tab later would
-       // re-create a nameless `{online: false}` stub at this player's key.
-       onDisconnect(ref(db, `lobbies/${code}/players/${pid}/online`)).cancel();
+       // Records who walked out. `hostLeft` additionally gates the rematch —
+       // there is nobody left to run it back with. Their `players` entry is
+       // about to disappear, so this is the only surviving record of the name.
+       update(ref(db, `lobbies/${code}`), isHost
+         ? { hostLeft: myName, [`playerLeft/${pid}`]: { name: myName, at: serverTimestamp() } }
+         : { [`playerLeft/${pid}`]: { name: myName, at: serverTimestamp() } });
+       // Cancel the queued disconnect exit — it would otherwise re-run this
+       // same cleanup later and re-announce a departure already handled.
+       onDisconnect(ref(db, `lobbies/${code}`)).cancel();
        remove(ref(db, `lobbies/${code}/players/${pid}`));
      }
    }
@@ -1310,7 +1303,7 @@ export default function Home() {
  // Host migration. Only the host writes AI picks, runs the stall-guard and
  // resets the lobby for a rematch, so a dropped host would hang the draft for
  // everyone. When the host is marked offline, the lowest-keyed player who is
- // still online claims the role. Every client evaluates the same ordering, so
+ // in the lobby claims the role. Every client evaluates the same ordering, so
  // exactly one of them writes — and if the original host reconnects, they
  // simply carry on as a normal player.
  useEffect(() => {
@@ -1318,64 +1311,18 @@ export default function Home() {
    if (lobbyData.status === 'disbanded') return;
    const players = lobbyData.players || {};
    const host = lobbyData.host;
-   // `online` is absent until the first onDisconnect write lands — treat only an
-   // explicit false as offline, so a fresh lobby never migrates off its host.
-   if (host && players[host] && players[host].online !== false) return;
+   if (host && players[host]) return; // host still in the lobby — nothing to do
    const successor = Object.keys(players)
-     .filter(id => players[id]?.online !== false)
      .sort()[0];
    if (!successor || successor !== lobbyPlayerId || successor === host) return;
-   // Migration only ever happens because the host is gone — dropped tab, dead
-   // wifi or an explicit Leave. All three are final, so the same flag is set
-   // here as in leaveLobby: no rematch, and everyone left sees the note. On a
-   // disconnect their entry survives (online: false) and still has the name; on
-   // an explicit Leave it is gone, but leaveLobby already wrote the name — so
-   // prefer whatever is already there over the fallback.
-   const goneName = lobbyData.hostLeft || players[host]?.name || 'The host';
+   // Migration only ever happens because the host is gone, and every way of
+   // going is final. Their entry is already deleted by then, so the name comes
+   // from whatever their exit recorded.
+   const goneName = lobbyData.hostLeft || lobbyData.playerLeft?.[host]?.name || 'The host';
    update(ref(db, `lobbies/${lobbyCode}`), { host: lobbyPlayerId, hostLeft: goneName });
  }, [lobbyData, lobbyCode, lobbyPlayerId, gameMode]);
 
- // A guest who closes their tab never writes anything — they just go online:false
- // and their entry stays put. The host records it on their behalf so everyone
- // gets the same note an explicit Leave would produce. Keyed by player id, so
- // re-writing an existing entry is a no-op rather than a duplicate note.
- useEffect(() => {
-   if (gameMode !== 'multiplayer' || !lobbyCode || !lobbyData) return;
-   if (lobbyPlayerId !== lobbyData.host || lobbyData.status !== 'drafting') return;
-   const already = lobbyData.playerLeft || {};
-   const updates = {};
-   Object.entries(lobbyData.players || {}).forEach(([id, p]) => {
-     if (id === lobbyData.host || !p?.name) return;
-     if (p.online === false && !already[id]) updates[`playerLeft/${id}`] = p.name;
-   });
-   if (Object.keys(updates).length) update(ref(db, `lobbies/${lobbyCode}`), updates);
- }, [lobbyData, lobbyCode, lobbyPlayerId, gameMode]);
 
- // Someone left. The player who did has already dropped back to the mode picker
- // with no lobbyData, so these only ever fire for the people still in the lobby.
- useEffect(() => {
-   if (lobbyData?.hostLeft) setLobbyNote(`${lobbyData.hostLeft} disconnected`);
- }, [lobbyData?.hostLeft]);
- // Guests are announced off the playerLeft/$pid keys rather than a value change,
- // so two of them dropping in the same draft both get a note. The first snapshot
- // after entering a lobby only seeds what has already happened — a late joiner
- // shouldn't be told about departures that predate them.
- useEffect(() => {
-   if (!lobbyCode) { seenLeftRef.current = null; return; }
-   const left = lobbyData?.playerLeft || {};
-   const ids = Object.keys(left);
-   if (seenLeftRef.current === null) { seenLeftRef.current = new Set(ids); return; }
-   const fresh = ids.filter(id => !seenLeftRef.current.has(id) && id !== lobbyPlayerId);
-   ids.forEach(id => seenLeftRef.current.add(id));
-   if (fresh.length) setLobbyNote(`${fresh.map(id => left[id]).join(' and ')} left`);
- }, [lobbyCode, lobbyPlayerId, Object.keys(lobbyData?.playerLeft || {}).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-
- // ...and every note clears itself 5s later.
- useEffect(() => {
-   if (!lobbyNote) return;
-   const t = setTimeout(() => setLobbyNote(''), 5000);
-   return () => clearTimeout(t);
- }, [lobbyNote]);
 
  // "Play Again" — a fresh draft with a new pick order and new sim results.
  const resetGame = () => {
@@ -1495,7 +1442,10 @@ export default function Home() {
    const savedName = localStorage.getItem('my5_username');
    // Trim on the way in too — a name saved before the input was capped would
    // otherwise keep failing every lobby write it is used for.
-   if (savedName) { setUsername(savedName.slice(0, 20)); } else { setShowNameModal(true); }
+   // ?newplayer is a fresh identity for testing, so it must also ask for a fresh
+   // name — the saved one belongs to the browser, not to this throwaway player.
+   const wantsNewPlayer = new URLSearchParams(window.location.search).has('newplayer');
+   if (savedName && !wantsNewPlayer) { setUsername(savedName.slice(0, 20)); setReturningUser(true); } else { setShowNameModal(true); }
  }, []);
 
  // When the user comes on the clock, only scroll if their card is actually
@@ -1613,13 +1563,17 @@ export default function Home() {
  const myAbbr = userTeamIndex !== null ? teamAbbreviations[userTeamIndex] : null;
  const myTeamColor = myAbbr ? (TEAM_COLORS[myAbbr] || '#222') : '#222';
  // Human opponents (multiplayer) — used to subtly acknowledge their teams
- // throughout the standings and playoff bracket. Only players who are actually
- // still here: someone who left had their entry removed, and someone who dropped
- // is online:false. Either way their team reverts to looking like any other AI,
- // since that is exactly what is drafting and playing it from then on.
- const presentPlayers = Object.values(lobbyData?.players || {}).filter(p => p.online !== false);
+ // throughout the standings and playoff bracket. Anyone whose entry still
+ // exists counts: someone who left the lobby had theirs removed and vanishes,
+ // while someone who merely dropped stays listed with a grey presence dot.
+ // Whether they are *connected* is shown, not inferred by hiding them.
+ // Everyone listed is present: leaving and dropping both delete the entry, so
+ // a team with no owner here has no owner at all. It stops being labelled and
+ // highlighted as a human's, because the AI is drafting and playing it now.
+ const lobbyPlayerEntries = Object.entries(lobbyData?.players || {});
+ const ownerOfTeam = (teamIndex) => lobbyPlayerEntries.find(([, p]) => p.teamIndex === teamIndex)?.[1];
  const opponentInfo = gameMode === 'multiplayer'
-   ? presentPlayers
+   ? lobbyPlayerEntries.map(([, p]) => p)
        .filter(p => p.teamIndex >= 0 && p.teamIndex !== userTeamIndex)
        .map(p => ({ abbr: teamAbbreviations[p.teamIndex], name: p.name }))
    : [];
@@ -1838,12 +1792,12 @@ export default function Home() {
    const teamIdx = fullOrder[fbPick];
    // If it's a human's turn: wait for them UNLESS they've disconnected, in which
    // case the host auto-drafts for them so the draft never stalls on a dropped
-   // player. (An online-but-idle player is covered by the stall-guard below.)
+   // player. (A present but idle player is covered by the stall-guard below.)
    if (new Set(lobbyData.humanTeams || []).has(teamIdx)) {
      const owner = Object.values(lobbyData.players || {}).find(p => p.teamIndex === teamIdx);
      // Only an owner who is actually there is worth waiting for. Offline (dropped
      // connection) or gone entirely (left the lobby) both fall through to the AI.
-     if (owner && owner.online !== false) return;
+     if (owner) return; // a human still in the lobby — wait for their pick
    }
    const all = allPlayersRef.current;
    if (!all.length) return;
@@ -2233,7 +2187,7 @@ export default function Home() {
    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '4px 12px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '0.5rem', border: '1px solid #eee' }}>
      <span style={{ fontSize: '1rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span>
    </div>
-   {username && <div style={{ fontSize: '0.72rem', fontWeight: '700', color: 'rgba(255,255,255,0.75)', letterSpacing: '0.05em' }}>Welcome back, <span style={{ color: '#fff', fontWeight: '900' }}>{username}</span></div>}
+   {username && <div style={{ fontSize: '0.72rem', fontWeight: '700', color: 'rgba(255,255,255,0.75)', letterSpacing: '0.05em' }}>{returningUser ? 'Welcome back, ' : 'Welcome, '}<span style={{ color: '#fff', fontWeight: '900' }}>{username}</span></div>}
    <div style={{ fontSize: '1.8rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1.1, textShadow: '0 1px 6px rgba(0,0,0,0.2)' }}>How do you want to play?</div>
    <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: '500px' }}>
      {/* Solo */}
@@ -2312,6 +2266,8 @@ export default function Home() {
          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '1.5rem' }}>
            {Object.entries(lobbyData.players || {}).map(([pid, p]) => (
              <div key={pid} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0.6rem 0.75rem', background: '#f9f9f9', borderRadius: '8px' }}>
+               {/* Was hardcoded green for everyone, which showed someone who had
+                   refreshed or closed the tab as still sitting there. */}
                <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#3c3', flexShrink: 0 }} />
                <span style={{ fontSize: '0.85rem', fontWeight: '800', color: '#111' }}>{p.name}</span>
                {pid === lobbyData.host && <span style={{ fontSize: '0.55rem', fontWeight: '800', color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.08em', marginLeft: 'auto' }}>HOST</span>}
@@ -2319,6 +2275,7 @@ export default function Home() {
              </div>
            ))}
          </div>
+         {lobbyNote && <div style={{ fontSize: '0.68rem', fontWeight: '700', color: '#999', marginTop: '-1rem', marginBottom: '1.25rem' }}>{lobbyNote}</div>}
          {lobbyPlayerId === lobbyData.host ? (
            <button onClick={startLobbyDraft} disabled={Object.keys(lobbyData.players || {}).length < 2} style={{ width: '100%', padding: '0.75rem', borderRadius: '10px', background: Object.keys(lobbyData.players || {}).length < 2 ? '#ddd' : '#111', color: Object.keys(lobbyData.players || {}).length < 2 ? '#aaa' : '#fff', fontWeight: '900', fontSize: '0.85rem', border: 'none', cursor: Object.keys(lobbyData.players || {}).length < 2 ? 'not-allowed' : 'pointer' }}>
              {Object.keys(lobbyData.players || {}).length < 2 ? 'Waiting for players...' : 'Start Draft →'}
@@ -2826,8 +2783,6 @@ export default function Home() {
  {/* Draft Board — hidden during pick phase or after draft ends */}
  {!pickingPhase && !showSummary && !showStandings && !showPlayoffs && (() => {
  const totalPicks = draftOrder.length;
- const round = totalPicks > 0 ? Math.floor(currentPick / 30) + 1 : 1;
- const pickInRound = (currentPick % 30) + 1;
  const onClock = draftLive && draftTurn === 0 && !draftFinished;
  return (
  <>
@@ -2846,6 +2801,25 @@ export default function Home() {
  <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1, textShadow: '0 1px 6px rgba(0,0,0,0.55)' }}>The Draft</div>
  {gameMode === 'multiplayer' && lobbyNote && <div style={{ ...hostLeftNote, marginTop: '4px' }}>{lobbyNote}</div>}
  </div>
+ {/* The same button as the one on your own team's card, scaled up and always
+     in view — the board scrolls far enough that your card is often off-screen
+     when you come on the clock. Absolutely centred so it stays put rather than
+     shifting with the width of the title and the controls either side. */}
+ {draftLive && draftTurn === 0 && !pickingPhase && (
+ <button
+ onClick={() => setPickingPhase(true)}
+ style={{
+ position: 'absolute', left: '50%', transform: 'translateX(-50%)',
+ fontSize: '0.82rem', fontWeight: '800',
+ padding: '7px 16px', borderRadius: '7px',
+ background: myTeamColor, color: '#fff', border: 'none',
+ cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.04em',
+ whiteSpace: 'nowrap', boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
+ }}
+ >
+ Make Pick
+ </button>
+ )}
  {!draftFinished && <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
  {onClock && timerEnabled && (
  <span style={{
@@ -2904,11 +2878,11 @@ export default function Home() {
  {baseDraftOrder.map((teamIndex, pickPosition) => {
  const abbr = teamAbbreviations[teamIndex];
  const isUser = teamIndex === userTeamIndex;
- // Present players, not the frozen humanTeams list — a team whose owner walked
- // out drops its badge and its highlight and reads as AI, which it now is.
- const humanTeamIndexes = gameMode === 'multiplayer' ? new Set(presentPlayers.map(p => p.teamIndex)) : new Set([userTeamIndex]);
+ // Live player entries, not the frozen humanTeams list — a team whose owner left
+ // the lobby loses its badge and highlight and reads as AI, which it now is.
+ // Someone who only dropped keeps theirs, dimmed, with a grey presence dot.
+ const humanTeamIndexes = gameMode === 'multiplayer' ? new Set(lobbyPlayerEntries.map(([, p]) => p.teamIndex)) : new Set([userTeamIndex]);
  const isOtherHuman = !isUser && humanTeamIndexes.has(teamIndex);
- const isHuman = isUser || isOtherHuman;
  const slots = isUser ? myLineup : buildSlots(aiTeams[teamIndex] || []);
  const teamColor = TEAM_COLORS[abbr] || '#888';
 
@@ -2949,7 +2923,7 @@ export default function Home() {
  {abbr}
  </span>
  {isUser && <span style={{ fontSize: '0.48rem', fontWeight: '900', color: '#fff', background: teamColor, borderRadius: '3px', padding: '1px 5px', letterSpacing: '0.05em' }}>YOU</span>}
- {isOtherHuman && <span style={{ fontSize: '0.48rem', fontWeight: '800', color: teamColor, background: `${teamColor}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em' }}>{Object.values(lobbyData?.players || {}).find(p => p.teamIndex === teamIndex)?.name || 'Player'}</span>}
+ {isOtherHuman && <span style={{ fontSize: '0.48rem', fontWeight: '800', color: teamColor, background: `${teamColor}22`, borderRadius: '3px', padding: '1px 4px', letterSpacing: '0.04em' }}>{ownerOfTeam(teamIndex)?.name || 'Player'}</span>}
  {isUser && draftLive && draftTurn === 0 && !pickingPhase && (
  <button
  onClick={() => setPickingPhase(true)}
@@ -3032,7 +3006,6 @@ export default function Home() {
  const starUrl = star ? getHeadshotUrl(star.Name) : null;
  // Usage-scaled so the star card matches the roster list below it
  const starS = star ? (teamSimStats(myLineup, (pl) => pl === star ? 'star' : 'starter').get(star.Name) || simStats(star, 'star')) : null;
- const seedEmoji = myConfSeed === 1 ? '' : myConfSeed <= 3 ? '' : myConfSeed <= 8 ? '' : '';
 
  return (
  <div className="view-fade" style={{ padding: '1.5rem 2rem 2.5rem', maxWidth: '860px', margin: '0 auto' }}>
@@ -3633,7 +3606,6 @@ export default function Home() {
  const myRating = projections.find(t => t.abbr === myAbbr)?.rating || 50;
  const oppRating = h2hOpponent ? (projections.find(t => t.abbr === h2hOpponent)?.rating || 50) : 50;
  const totalRating = myRating + oppRating;
- const myWinPct = Math.round((myRating / totalRating) * 100);
 
  // seed number lookups
  const eSeedOf = Object.fromEntries(eSeeds.map((t, i) => [t.abbr, i + 1]));
@@ -3720,15 +3692,21 @@ export default function Home() {
  <div style={{
  display: 'flex', alignItems: 'center', justifyContent: 'center',
  gap: '0.5rem', padding: '0.5rem 1rem',
- background: `linear-gradient(90deg, ${myTeamColor}18, ${oppColor}18)`,
+ background: myInEast
+   ? `linear-gradient(90deg, ${oppColor}18, ${myTeamColor}18)`
+   : `linear-gradient(90deg, ${myTeamColor}18, ${oppColor}18)`,
  borderBottom: '1px solid #f0f0f0',
  }}>
  <span style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.13em', color: '#888' }}>Your {roundLabel} Matchup</span>
  </div>
  {/* Teams */}
- <div className="h2h-teams" style={{ display: 'flex' }}>
+ {/* Your team sits on the side of the card that matches where your conference
+     sits in the bracket below — West on the left, East on the right — so the
+     matchup reads the same way round as the bracket it belongs to. On mobile
+     the CSS stacks these into a column and the side no longer applies. */}
+ <div className="h2h-teams" style={{ display: 'flex', flexDirection: myInEast ? 'row-reverse' : 'row' }}>
  {/* My team */}
- <div style={{ flex: 1, padding: '0.85rem 1rem 0.85rem 1.1rem' }}>
+ <div style={{ flex: 1, padding: '0.85rem 1.05rem' }}>
  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem' }}>
  <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '28px', height: '28px', objectFit: 'contain' }} />
  <div>
@@ -3754,7 +3732,7 @@ export default function Home() {
  {/* Divider between the two teams */}
  <div style={{ width: '1px', flexShrink: 0, background: '#ececec' }} />
  {/* Opponent */}
- <div style={{ flex: 1, padding: '0.85rem 1.1rem 0.85rem 1rem' }}>
+ <div style={{ flex: 1, padding: '0.85rem 1.05rem' }}>
  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.7rem', flexDirection: 'row-reverse' }}>
  <img src={teamLogo(h2hOpponent)} alt={h2hOpponent} style={{ width: '28px', height: '28px', objectFit: 'contain' }} />
  <div style={{ textAlign: 'right' }}>
@@ -3845,7 +3823,6 @@ export default function Home() {
  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
  {/* Host walked out — there is no lobby to run it back with, so Leave is the
      only way out. Promoted to the solid button since it's now the primary action. */}
- {lobbyNote && <span style={hostLeftNote}>{lobbyNote}</span>}
  <button
  onClick={leaveLobby}
  style={lobbyData?.hostLeft ? {
@@ -4090,22 +4067,24 @@ export default function Home() {
  onClick={() => setElimToastDismissed(true)}
  style={{ position: 'absolute', top: '10px', right: '12px', background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.1rem', color: '#bbb', lineHeight: 1 }}
  >x</button>
- <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '0.75rem' }}>
+ {/* Stacked and centred, so it reads as a dialog rather than a banner —
+     the old side-by-side row left the message hanging off to one side. */}
+ <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '0.55rem', marginBottom: '0.75rem' }}>
  <img src={teamLogo(myAbbr)} alt={myAbbr} style={{ width: '44px', height: '44px', objectFit: 'contain', opacity: 0.6, flexShrink: 0 }} />
  <div>
- <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.16em', color: myColor, marginBottom: '2px' }}>Your Season is Over</div>
+ <div style={{ fontSize: '0.52rem', fontWeight: '900', textTransform: 'uppercase', letterSpacing: '0.16em', color: myColor, marginBottom: '3px' }}>Your Season is Over</div>
  <div style={{ fontSize: '0.88rem', fontWeight: '700', color: '#111', lineHeight: 1.4 }}>{msg}</div>
  </div>
  </div>
  {/* Finals loss: the message above already says it all, and the x in the
      corner closes the toast — skip the redundant footer row entirely. */}
  {!isFinalsLoss && (
- <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', borderTop: '1px solid #f0f0f0', paddingTop: '0.65rem' }}>
+ <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', borderTop: '1px solid #f0f0f0', paddingTop: '0.65rem' }}>
  {opponent && <img src={teamLogo(opponent)} alt={opponent} style={{ width: '26px', height: '26px', objectFit: 'contain' }} />}
  {opponent && <div style={{ fontSize: '0.72rem', color: '#777' }}>The {TEAM_NAMES[opponent]} advance</div>}
  <button
  onClick={() => setElimToastDismissed(true)}
- style={{ marginLeft: 'auto', fontSize: '0.7rem', fontWeight: '700', padding: '4px 12px', borderRadius: '6px', background: '#f5f5f5', border: '1px solid #e0e0e0', cursor: 'pointer', color: '#444' }}
+ style={{ marginLeft: '0.4rem', fontSize: '0.7rem', fontWeight: '700', padding: '4px 12px', borderRadius: '6px', background: '#f5f5f5', border: '1px solid #e0e0e0', cursor: 'pointer', color: '#444' }}
  >Keep watching</button>
  </div>
  )}
