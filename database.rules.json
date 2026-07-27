@@ -7,15 +7,49 @@
     // load, so auth.uid exists before anyone can reach a lobby. A player's id
     // in `players` IS their uid — that is what lets these rules tell one
     // player from another instead of just checking that the code looks valid.
-    // One holder per name. The claim IS the check: writing your uid succeeds
-    // only if the name is unowned or already yours, so two people submitting
-    // the same name at the same instant cannot both win — the loser's write is
-    // simply rejected. Releasing (deleting) is likewise limited to the holder.
+    // One holder per name, plus the PIN that lets a different browser prove it
+    // is the same person. The write IS the login: the rules accept it only when
+    // the name is unclaimed, or when the submitted PIN equals the stored one.
+    // Nothing here is readable unless you already own it, so the PIN cannot be
+    // fished out by reading the registry — the only way to test a guess is to
+    // attempt the write, and a wrong guess simply fails.
     "usernames": {
       "$name": {
-        ".read": "auth != null",
-        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || data.val() === auth.uid)",
-        ".validate": "!newData.exists() || (newData.isString() && newData.val().length <= 128)"
+        ".read": "auth != null && data.child('owner').val() === auth.uid",
+        ".write": "auth != null && ((!newData.exists() && data.child('owner').val() === auth.uid) || (newData.child('owner').val() === auth.uid && newData.child('pin').isString() && newData.child('pin').val().matches(/^[0-9]{4}$/) && (!data.exists() || data.child('pin').val() === newData.child('pin').val())))",
+        ".validate": "newData.hasChildren(['owner', 'pin'])",
+        // Readable by anyone signed in, purely so the app can tell "this name
+        // exists" from "this name is free" before deciding whether it is
+        // looking at a login or a sign-up. The PIN beside it stays unreadable.
+        "owner": { ".read": "auth != null", ".validate": "newData.isString() && newData.val().length <= 128" },
+        "pin":   { ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}$/)" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    // Titles live under the name, not the browser, which is what lets them
+    // follow you to another device. Access is decided by the registry above:
+    // whoever currently holds the name can read and write its history.
+    "users": {
+      "$name": {
+        ".read": "auth != null && root.child('usernames').child($name).child('owner').val() === auth.uid",
+        ".write": "auth != null && root.child('usernames').child($name).child('owner').val() === auth.uid",
+        "history": {
+          "$id": {
+            ".validate": "newData.hasChildren(['teamAbbr'])",
+            "teamAbbr": { ".validate": "newData.isString() && newData.val().length <= 4" },
+            "teamName": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "username": { ".validate": "newData.isString() && newData.val().length <= 20" },
+            "date":     { ".validate": "newData.isString() && newData.val().length <= 30" },
+            "mvpName":  { ".validate": "newData.isString() && newData.val().length <= 60" },
+            "wins":     { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 82" },
+            "losses":   { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 82" },
+            "id":       { ".validate": "newData.isNumber()" },
+            "userWon":  { ".validate": "newData.isBoolean()" },
+            "$other":   { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
       }
     },
 

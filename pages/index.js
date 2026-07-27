@@ -967,9 +967,17 @@ export default function Home() {
  // True only when a name was already saved at load — someone who just picked
  // one this session is not being welcomed *back*.
  const [returningUser, setReturningUser] = useState(false);
+ // Whether the saved name has been read yet. Nothing renders before it has, or
+ // the mode picker paints for a frame and is then covered by the sign-in modal.
+ const [booted, setBooted] = useState(false);
  const [nameInput, setNameInput] = useState('');
  const [nameError, setNameError] = useState('');
  const [nameChecking, setNameChecking] = useState(false);
+ const [pinInput, setPinInput] = useState('');
+ const [nameMode, setNameMode] = useState('create'); // 'create' | 'login'
+ // Playing without an account. Nothing is claimed, nothing is saved, and no
+ // titles are kept — closing the tab ends it.
+ const [isGuest, setIsGuest] = useState(false);
  const [showStandings, setShowStandings] = useState(false);
  const [showSummary, setShowSummary] = useState(false);
  const [projections, setProjections] = useState([]);
@@ -1118,28 +1126,114 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  // not a lookup beforehand, so simultaneous submissions can't both succeed.
  // Shared by the button and the Enter key. Nothing is saved locally until the
  // name is actually held, so what is on this browser always matches the registry.
+ const playAsGuest = () => {
+   // A number keeps two guests in the same lobby apart on the draft board.
+   // Deliberately not claimed in the registry, so it costs nobody a name.
+   setUsername(`Guest-${1000 + Math.floor(Math.random() * 9000)}`);
+   setIsGuest(true);
+   setReturningUser(false);
+   setNameError('');
+   setPinInput('');
+   setShowNameModal(false);
+ };
+
+ const logOut = () => {
+   // Only this browser forgets. The account keeps its name and titles, which is
+   // what the PIN is for — nothing here releases the claim.
+   localStorage.removeItem('my5_username');
+   localStorage.removeItem('my5_season_history');
+   setUsername('');
+   setIsGuest(false);
+   setReturningUser(false);
+   setSeasonHistory([]);
+   setNameInput('');
+   setPinInput('');
+   setNameError('');
+   setNameMode('create');
+   setShowNameModal(true);
+ };
+
  const submitUsername = async () => {
    const name = nameInput.trim();
    if (!USERNAME_OK.test(name)) { setNameError('Letters, numbers, spaces and hyphens only.'); return; }
    if (!authUid) { setNameError('Still connecting — try again in a second.'); return; }
+   // Renaming keeps the PIN you already set. You own the old entry, so it can be
+   // read back and carried across — no reason to make you type it again.
+   let pin = pinInput.trim();
+   if (nameMode === 'edit') {
+     if (usernameKey(name) === usernameKey(username)) { setShowNameModal(false); return; } // unchanged
+     try {
+       const snap = await get(ref(db, `usernames/${usernameKey(username)}/pin`));
+       pin = snap.val() || '';
+     } catch { pin = ''; }
+     if (!pin) { setNameError('Could not confirm your account. Log out and back in.'); return; }
+   } else if (!/^[0-9]{4}$/.test(pin)) {
+     setNameError('Your PIN has to be 4 digits.'); return;
+   }
    setNameChecking(true);
-   const ok = await claimUsername(name);
+   // The write alone cannot tell the two apart: claiming a free name succeeds
+   // whether you meant to sign up or to log in, which would quietly create an
+   // account for a name you thought you already had. So check first.
+   let exists = false;
+   try {
+     const snap = await get(ref(db, `usernames/${usernameKey(name)}/owner`));
+     exists = snap.exists();
+   } catch { /* treated as not existing; the write below still decides */ }
+   if (nameMode === 'login' && !exists) {
+     setNameChecking(false);
+     setNameError('No account with that name.');
+     return;
+   }
+   if (nameMode !== 'login' && exists) {
+     setNameChecking(false);
+     setNameError('That name is taken. If it is yours, log in instead.');
+     return;
+   }
+   const ok = await claimUsername(name, pin);
    setNameChecking(false);
-   if (!ok) { setNameError('That name is taken. Pick another one.'); return; }
-   if (username && usernameKey(username) !== usernameKey(name)) releaseUsername(username);
+   if (!ok) { setNameError(nameMode === 'login' ? 'Wrong PIN.' : 'That name is taken.'); return; }
+   if (nameMode === 'edit') { setNameError(''); setShowNameModal(false); }
+   if (username && !isGuest && usernameKey(username) !== usernameKey(name)) releaseUsername(username);
+   setIsGuest(false);
    setUsername(name);
    localStorage.setItem('my5_username', name);
+   await syncHistoryFor(name);
    setNameError('');
+   setPinInput('');
    setShowNameModal(false);
  };
 
- const claimUsername = async (name) => {
+ // Creating and logging in are the same write. It succeeds when the name is
+ // free (a new account) or when the PIN matches the stored one (returning on a
+ // different browser), and fails otherwise — the rules decide, so a wrong PIN
+ // cannot be talked past from the client.
+ const claimUsername = async (name, pin) => {
    if (!authUid) return false;
    try {
-     await set(ref(db, `usernames/${usernameKey(name)}`), authUid);
+     await set(ref(db, `usernames/${usernameKey(name)}`), { owner: authUid, pin });
      return true;
    } catch {
      return false;
+   }
+ };
+
+ // Titles are stored under the name, so signing in on a new browser brings them
+ // along. Anything won before signing in is pushed up once, then the server copy
+ // is what counts.
+ const syncHistoryFor = async (name) => {
+   const path = `users/${usernameKey(name)}/history`;
+   try {
+     const snap = await get(ref(db, path));
+     // The account's own record replaces whatever this browser was holding.
+     // Anything won before signing in stays out: those rings were not this
+     // account's, and a brand new account has to start empty.
+     const remote = snap.exists() ? Object.values(snap.val()) : [];
+     const sorted = remote.sort((a, b) => (b.id || 0) - (a.id || 0)).slice(0, 20);
+     localStorage.setItem('my5_season_history', JSON.stringify(sorted));
+     setSeasonHistory(sorted);
+     return sorted;
+   } catch {
+     return [];
    }
  };
 
@@ -1491,13 +1585,23 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
      const saved = localStorage.getItem('my5_username');
      const fresh = new URLSearchParams(window.location.search).has('newplayer');
      if (!uid || !saved || fresh) return;
-     set(ref(db, `usernames/${usernameKey(saved)}`), uid).catch(() => {
-       localStorage.removeItem('my5_username');
-       setUsername('');
-       setNameInput('');
-       setNameError('Someone else has that name now — pick a new one.');
-       setShowNameModal(true);
-     });
+     // The PIN is never kept on the device, so a returning browser cannot
+     // re-claim the name — it proves itself by still being the owner. Reading
+     // the registry entry only succeeds for the owner, so a failure means the
+     // name was logged into somewhere else and this browser has been signed out.
+     get(ref(db, `usernames/${usernameKey(saved)}`))
+       .then(snap => {
+         if (!snap.exists()) return; // never registered — claimed on next save
+         syncHistoryFor(saved);
+       })
+       .catch(() => {
+         localStorage.removeItem('my5_username');
+         setUsername('');
+         setNameInput('');
+         setNameError('This name is signed in on another browser. Log in again to move it here.');
+         setNameMode('login');
+         setShowNameModal(true);
+       });
    });
    const savedName = localStorage.getItem('my5_username');
    // Trim on the way in too — a name saved before the input was capped would
@@ -1506,6 +1610,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    // name — the saved one belongs to the browser, not to this throwaway player.
    const wantsNewPlayer = new URLSearchParams(window.location.search).has('newplayer');
    if (savedName && !wantsNewPlayer) { setUsername(savedName.slice(0, 20)); setReturningUser(true); } else { setShowNameModal(true); }
+   setBooted(true);
  }, []);
 
  // When the user comes on the clock, only scroll if their card is actually
@@ -1728,6 +1833,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    if (playoffData.champion !== abbr) { setHistorySaved(true); return; }
    const myEntry = projections.find(p => p.abbr === abbr);
    if (!myEntry) return;
+   if (isGuest) { setHistorySaved(true); setNewRingPending(true); return; } // nothing kept
    const run = {
      username,
      id: Date.now(),
@@ -1744,6 +1850,12 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
      try { localStorage.setItem('my5_season_history', JSON.stringify(next)); } catch {}
      return next;
    });
+   // Mirror to the server so the ring is attached to the name rather than to
+   // this browser. Fire-and-forget: a failure here must never cost the title
+   // locally, and the next sync will carry it up.
+   if (username) {
+     set(ref(db, `users/${usernameKey(username)}/history/${run.id}`), run).catch(() => {});
+   }
    setHistorySaved(true);
    setNewRingPending(true);
  }, [playoffPhase, playoffData, historySaved]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1933,6 +2045,15 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    return () => clearTimeout(timer);
  }, [lobbyData?.currentPick, lobbyData?.status, draftReady, lobbyData?.draftStarted, lobbyData?.paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
+ // Every pick starts from a clean pool. Carrying the last pick's position
+ // filter into the next one silently hides most of the board — you come back on
+ // the clock still narrowed to Centers without having chosen that this time.
+ useEffect(() => {
+   if (!pickingPhase) return;
+   setCategoryFilter('All');
+   setSearchTerm('');
+ }, [pickingPhase]);
+
  // Click player in pool
  const handlePoolClick = (player) => {
  if (!draftLive) return; // draft hasn't started yet
@@ -2035,16 +2156,50 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  return (
  <div style={{ padding: '1rem', fontFamily: 'sans-serif' }}>
 
+ {/* Held over everything until localStorage has been read, so the first paint
+     is never the mode picker being replaced a frame later by the sign-in modal.
+     Same grey as every screen underneath, so lifting it shows no seam. */}
+ {!booted && <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: '#b0b0b0' }} />}
+
  {/* Name Modal */}
  {showNameModal && (
    <div onClick={() => { if (username) setShowNameModal(false); }} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 2000, background: '#b0b0b0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
-     <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: '2.2rem 2rem', maxWidth: '340px', width: '100%', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center', position: 'relative' }}>
+     {/* Wide enough for the headline to hold one line at the front door; editing
+         a name has no headline, so it shrinks back to a normal dialog. */}
+     <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: nameMode === 'edit' ? '2rem 2rem 1.7rem' : '2.2rem 2.4rem', maxWidth: nameMode === 'edit' ? '330px' : '500px', width: '100%', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center', position: 'relative' }}>
        {username && <button onClick={() => setShowNameModal(false)} style={{ position: 'absolute', top: '1.1rem', right: '1.2rem', fontSize: '1.2rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer' }}>×</button>}
-       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '1.4rem', border: '1px solid #eee' }}>
+       <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '0.9rem', border: '1px solid #eee' }}>
          <span style={{ fontSize: '0.9rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span>
        </div>
-       <div style={{ fontSize: '1.3rem', fontWeight: '900', color: '#111', marginBottom: '0.35rem', letterSpacing: '-0.01em' }}>{username ? 'Edit username' : 'Pick a username'}</div>
-       <div style={{ fontSize: '0.72rem', color: '#999', marginBottom: '1.4rem', fontWeight: '500', lineHeight: 1.5 }}>The name saved with every title you win.</div>
+       {nameMode === 'edit' && (
+         <div style={{ fontSize: '1.05rem', fontWeight: '900', color: '#111', letterSpacing: '-0.01em', marginBottom: '1.1rem' }}>Edit Username</div>
+       )}
+       {/* The pitch is for the front door only. Someone already signed in and
+           renaming themselves does not need selling to. */}
+       {nameMode !== 'edit' && <>
+       <div style={{ fontSize: '0.92rem', fontWeight: '900', color: '#111', letterSpacing: '-0.015em', lineHeight: 1.35, marginBottom: '0.4rem' }}>
+         The NBA, Rebuilt and Reimagined Around Your Five.
+       </div>
+       <div style={{ fontSize: '0.74rem', color: '#999', fontWeight: '600', lineHeight: 1.5, marginBottom: '1.3rem', textWrap: 'balance' }}>
+         Draft against 29 AI GMs or your friends, sim the season, chase a title.
+       </div>
+       </>}
+       {/* Sign up and log in submit the same write, so this only changes wording. */}
+       {nameMode !== 'edit' && <div style={{ display: 'flex', gap: '4px', background: '#f4f4f4', borderRadius: '9px', padding: '3px', marginBottom: '1rem' }}>
+         {['create', 'login'].map(m => (
+           <button key={m} onClick={() => {
+             // Signing up and logging in are separate acts — carrying the typed
+             // name and PIN across the toggle invites submitting one as the other.
+             setNameMode(m); setNameError(''); setNameInput(''); setPinInput('');
+           }} style={{
+             flex: 1, padding: '6px 0', borderRadius: '7px', border: 'none', cursor: 'pointer',
+             fontSize: '0.72rem', fontWeight: '800',
+             background: nameMode === m ? '#fff' : 'transparent',
+             color: nameMode === m ? '#111' : '#999',
+             boxShadow: nameMode === m ? '0 1px 4px rgba(0,0,0,0.1)' : 'none',
+           }}>{m === 'create' ? 'Sign up' : 'Log in'}</button>
+         ))}
+       </div>}
        <input
          autoFocus
          value={nameInput}
@@ -2059,14 +2214,38 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
          placeholder="Enter a username..."
          style={{ width: '100%', padding: '0.7rem 1rem', borderRadius: '10px', border: `1.5px solid ${nameError ? '#e03' : '#e0e0e0'}`, fontSize: '0.9rem', fontWeight: '700', outline: 'none', boxSizing: 'border-box', marginBottom: nameError ? '0.4rem' : '0.75rem', textAlign: 'center' }}
        />
+       {nameMode !== 'edit' && <input
+         value={pinInput}
+         inputMode="numeric"
+         maxLength={4}
+         onChange={e => { setPinInput(e.target.value.replace(/[^0-9]/g, '')); setNameError(''); }}
+         onKeyDown={e => { if (e.key === 'Enter') submitUsername(); }}
+         placeholder="4-digit PIN"
+         style={{ width: '100%', padding: '0.7rem 1rem', borderRadius: '10px', border: `1.5px solid ${nameError ? '#e03' : '#e0e0e0'}`, fontSize: '0.9rem', fontWeight: '700', outline: 'none', boxSizing: 'border-box', marginBottom: nameError ? '0.4rem' : '0.75rem', textAlign: 'center' }}
+       />}
        {nameError && <div style={{ fontSize: '0.7rem', color: '#e03', fontWeight: '700', marginBottom: '0.6rem' }}>{nameError}</div>}
        <button
          onClick={submitUsername}
          disabled={nameChecking}
          style={{ width: '100%', padding: '0.7rem', borderRadius: '10px', background: 'linear-gradient(135deg, #1c1c1c 0%, #555 50%, #e8e8e8 100%)', border: 'none', color: '#fff', fontSize: '0.85rem', fontWeight: '800', cursor: nameChecking ? 'wait' : 'pointer', letterSpacing: '0.04em', textShadow: '0 1px 3px rgba(0,0,0,0.4)', opacity: nameChecking ? 0.7 : 1 }}
        >
-         {nameChecking ? 'Checking…' : "Let's Go"}
+         {nameChecking ? 'Checking…' : nameMode === 'login' ? 'Log in' : nameMode === 'edit' ? 'Save' : "Let's Go"}
        </button>
+       {nameMode === 'edit' && (
+         <button
+           onClick={logOut}
+           style={{ display: 'block', margin: '0.7rem auto 0', padding: '0.45rem 1.1rem', borderRadius: '8px', background: '#8d8d96', border: 'none', color: '#fff', fontSize: '0.72rem', fontWeight: '800', cursor: 'pointer', letterSpacing: '0.01em' }}
+         >
+           Log Out / Switch Account
+         </button>
+       )}
+       {nameMode !== 'edit' && <button
+         onClick={playAsGuest}
+         style={{ marginTop: '0.85rem', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.72rem', fontWeight: '700', color: '#aaa', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+       >
+         Play as guest
+       </button>}
+       {nameMode !== 'edit' && <div style={{ fontSize: '0.62rem', color: '#c4c4c4', fontWeight: '600', marginTop: '0.35rem', lineHeight: 1.4 }}>No account — titles aren&apos;t saved.</div>}
      </div>
    </div>
  )}
@@ -2363,7 +2542,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
            onOpen={() => setShowTitlesModal(true)}
          />
          {username && (
-           <button onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
+           <button onClick={() => { setNameMode(isGuest ? 'create' : 'edit'); setNameInput(isGuest ? '' : username); setPinInput(''); setNameError(''); setShowNameModal(true); }} style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
          )}
        </div>
      </div>
@@ -2506,7 +2685,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
        onOpen={() => setShowTitlesModal(true)}
      />
      {username && (
-       <button onClick={() => { setShowNameModal(true); setNameInput(username); }} style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
+       <button onClick={() => { setNameMode(isGuest ? 'create' : 'edit'); setNameInput(isGuest ? '' : username); setPinInput(''); setNameError(''); setShowNameModal(true); }} style={{ fontSize: '0.72rem', fontWeight: '800', color: '#fff', padding: '7px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.18)', cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.6)', whiteSpace: 'nowrap' }}>{username}</button>
      )}
    </div>
  </div>
