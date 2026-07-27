@@ -2166,7 +2166,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    /* The front door is opaque: on a first visit there is nothing behind worth
       showing, and a half-visible mode picker just reads as clutter. Renaming
       from inside a game blurs instead, so you keep your place. */
-   <div onClick={() => { if (username) setShowNameModal(false); }} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: nameMode === 'edit' ? 'rgba(0,0,0,0.45)' : '#b0b0b0', backdropFilter: nameMode === 'edit' ? 'blur(2px)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+   <div onClick={() => { if (username) setShowNameModal(false); }} className="modal-scroll" style={{ position: 'fixed', inset: 0, zIndex: 2000, background: nameMode === 'edit' ? 'rgba(0,0,0,0.45)' : '#b0b0b0', backdropFilter: nameMode === 'edit' ? 'blur(2px)' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
      {/* Wide enough for the headline to hold one line at the front door; editing
          a name has no headline, so it shrinks back to a normal dialog. */}
      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: nameMode === 'edit' ? '2rem 2rem 1.7rem' : '2.2rem 2.4rem', maxWidth: nameMode === 'edit' ? '330px' : '500px', width: '100%', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center', position: 'relative' }}>
@@ -2255,7 +2255,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
 
  {/* Titles modal — opened from the Titles badge; mirrors the username modal */}
  {showTitlesModal && (
-   <div onClick={() => setShowTitlesModal(false)} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+   <div onClick={() => setShowTitlesModal(false)} className="modal-scroll" style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
      <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', padding: '2.2rem 2rem', maxWidth: '380px', width: '100%', maxHeight: '82vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', textAlign: 'center', position: 'relative' }}>
        <button onClick={() => setShowTitlesModal(false)} style={{ position: 'absolute', top: '1.1rem', right: '1.2rem', fontSize: '1.2rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer' }}>×</button>
        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '3px 10px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '1.4rem', border: '1px solid #eee' }}>
@@ -2362,6 +2362,19 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  .start-btn:hover { transform: scale(1.04); box-shadow: 0 6px 24px var(--hsh) !important; }
 
  /* ── Mobile ── */
+ /* A phone held landscape is wide but very short, so none of the width rules
+    below apply — yet centred, fixed overlays clip off the top and bottom with
+    no way to reach the rest. Anchor them to the top and let them scroll. */
+ @media (max-height: 560px) {
+   .fs-overlay, .modal-scroll {
+     align-items: flex-start !important;
+     overflow-y: auto !important;
+     -webkit-overflow-scrolling: touch;
+     padding-top: 1rem !important;
+     padding-bottom: 2rem !important;
+   }
+ }
+
  @media (max-width: 700px) {
  /* Global */
  body { font-size: 14px; }
@@ -2402,6 +2415,14 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  .h2h-teams { flex-direction: column !important; }
  .h2h-center { width: 100% !important; border-left: none !important; border-right: none !important; border-top: 1px solid #ececec; border-bottom: 1px solid #ececec; flex-direction: row !important; justify-content: space-around; padding: 0.6rem 1rem !important; }
 
+ /* Full-screen overlays centre their content, which clips it out of reach on a
+    short viewport — a phone in landscape could not scroll to the disclaimer or
+    back out of the lobby. Let them scroll and sit from the top. */
+ .fs-overlay { overflow-y: auto !important; -webkit-overflow-scrolling: touch; justify-content: flex-start !important; padding: 1.25rem 1rem 2rem !important; }
+
+ /* Team confirmation card: sized for a desktop column, too tall to see at once */
+ .confirm-wrap { min-height: 0 !important; padding: 0.75rem !important; }
+
  /* Headers wrap on a narrow screen, so the centred title has to stop being
     pinned to the middle or it sits underneath the stacked buttons. */
  .hdr-center { position: static !important; transform: none !important; left: auto !important; width: 100% !important; justify-content: center !important; text-align: center !important; order: 3; }
@@ -2422,7 +2443,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
 
  {/* Mode Selection */}
  {userTeamIndex === null && gameMode === null ? (
- <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', paddingTop: '12vh' }}>
+ <div className="fs-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', paddingTop: '12vh' }}>
  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem', textAlign: 'center', width: '100%', maxWidth: '560px', padding: '2rem', gap: '1.5rem', textAlign: 'center' }}>
    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '20px', padding: '4px 12px', boxShadow: '0 1px 6px rgba(0,0,0,0.12)', marginBottom: '0.5rem', border: '1px solid #eee' }}>
      <span style={{ fontSize: '1rem', fontFamily: "'Arial Black', Impact, sans-serif", fontWeight: '900', letterSpacing: '0.06em', background: 'linear-gradient(180deg, #e8e8e8 0%, #aaa 45%, #555 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>MY 5</span>
@@ -2452,7 +2473,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
 
  {/* Multiplayer Lobby */}
  {gameMode === 'multiplayer' && lobbyCode === null && (
-   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+   <div className="fs-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
      <div style={{ background: '#fff', borderRadius: '20px', padding: '2rem', width: '100%', maxWidth: '420px', boxShadow: '0 8px 40px rgba(0,0,0,0.15)' }}>
        <button onClick={() => { setGameMode(null); setLobbyScreen(null); setLobbyError(''); }} style={{ fontSize: '0.65rem', fontWeight: '700', color: '#aaa', background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: '1.25rem' }}>← Back</button>
        <div style={{ fontSize: '1.4rem', fontWeight: '900', color: '#111', marginBottom: '0.25rem' }}>Multiplayer</div>
@@ -2487,7 +2508,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
 
  {/* Lobby Waiting Room */}
  {gameMode === 'multiplayer' && lobbyCode !== null && (!lobbyData || lobbyData.status === 'waiting') && (
-   <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+   <div className="fs-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 500, background: '#b0b0b0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
      <div style={{ background: '#fff', borderRadius: '20px', padding: '2rem', width: '100%', maxWidth: '420px', boxShadow: '0 8px 40px rgba(0,0,0,0.15)', minHeight: '300px' }}>
        <button onClick={leaveLobby} style={{ fontSize: '0.65rem', fontWeight: '700', color: '#aaa', background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: '1.25rem' }}>← Back</button>
        {!lobbyData ? (
@@ -2746,7 +2767,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  const color = TEAM_COLORS[abbr] || '#222';
  const draftSlot = (baseDraftOrder || []).indexOf(userTeamIndex) + 1;
  return (
- <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '84vh', padding: '1.25rem' }}>
+ <div className="confirm-wrap" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '84vh', padding: '1.25rem' }}>
  <div style={{ width: '100%', maxWidth: '400px', background: '#fff', borderRadius: '20px', border: '1px solid #ececec', boxShadow: '0 14px 44px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
  {/* Team-tinted header */}
  <div style={{ background: `linear-gradient(160deg, ${color}1f 0%, ${color}0a 55%, transparent 100%)`, padding: '1.6rem 1.5rem 1.3rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.95rem', borderBottom: '1px solid #f0f0f0' }}>
@@ -3710,7 +3731,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    const bestIdx = slots.reduce((bi, p, i) => p && (!slots[bi] || p.Overall > slots[bi].Overall) ? i : bi, 0);
    const ts = teamSimStats(slots, (pl) => pl === slots[bestIdx] ? 'star' : 'starter');
    return (
-     <div onClick={() => setExpandedTeam(null)} style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
+     <div onClick={() => setExpandedTeam(null)} className="modal-scroll" style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem' }}>
        <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: '20px', width: '100%', maxWidth: '380px', maxHeight: '82vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(0,0,0,0.35)', position: 'relative' }}>
          <button onClick={() => setExpandedTeam(null)} style={{ position: 'absolute', top: '0.9rem', right: '1.1rem', fontSize: '1.2rem', lineHeight: 1, color: '#bbb', background: 'none', border: 'none', cursor: 'pointer', zIndex: 1 }}>×</button>
          <div style={{ background: `linear-gradient(160deg, ${color}22 0%, ${color}0a 60%, transparent 100%)`, padding: '0.95rem 1.3rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.8rem', borderBottom: '1px solid #f0f0f0' }}>
@@ -4036,6 +4057,10 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  <div className="playoff-header" style={{
    background: 'linear-gradient(135deg, #1c1c1c 0%, #555555 35%, #a8a8a8 65%, #e8e8e8 100%)',
    borderRadius: '14px',
+   // The desktop bracket is a fixed 1016px and scrolls sideways when the
+   // viewport is narrower — a phone held landscape, say. Without matching that
+   // width the header stops short of the bracket it belongs to.
+   minWidth: isMobile ? undefined : '1016px',
    padding: '1.1rem 1.4rem',
    marginBottom: '1rem',
    display: 'flex',
