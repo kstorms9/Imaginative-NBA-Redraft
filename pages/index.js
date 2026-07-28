@@ -2116,7 +2116,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
      setPickingPhase(false);
      update(ref(db, `lobbies/${lobbyCode}`), {
        currentPick: fbPick + 1,
-       [`picks/${fbPick}`]: { teamIndex: userTeamIndex, playerName: player.Name, slotIndex }
+       [`picks/${fbPick}`]: { teamIndex: userTeamIndex, playerName: player.Name, slotIndex: slot }
      });
      return;
    }
