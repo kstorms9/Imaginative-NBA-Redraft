@@ -1922,14 +1922,30 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
      if (!player) continue;
      pickedNames.add(pick.playerName);
      if (pick.teamIndex === userTeamIndex) {
-       myRosterArr.push(player);
+       myRosterArr.push({ player, slotIndex: pick.slotIndex });
      } else {
        newAiTeams[pick.teamIndex].push(player);
      }
    }
-   // Build my lineup positionally (same as every other team) so players land in
-   // sensible slots regardless of pick order — no guard at center, etc.
-   const newMyLineup = buildSlots(myRosterArr);
+   // Put each player back in the slot they were actually placed in. This used to
+   // rebuild the lineup positionally on every snapshot, which quietly undid the
+   // arrangement you chose — you would drop someone at G/F and watch them move.
+   // Only picks with no usable slot (auto-drafted while you were away) get
+   // arranged for you, and only into whatever is still free.
+   const newMyLineup = Array(5).fill(null);
+   const unplaced = [];
+   for (const { player, slotIndex } of myRosterArr) {
+     if (Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < 5 && !newMyLineup[slotIndex]) {
+       newMyLineup[slotIndex] = player;
+     } else {
+       unplaced.push(player);
+     }
+   }
+   for (const player of unplaced) {
+     let idx = LINEUP_SLOTS.findIndex((slot, i) => !newMyLineup[i] && canFillSlot(player, slot));
+     if (idx === -1) idx = newMyLineup.findIndex(x => !x);
+     if (idx !== -1) newMyLineup[idx] = player;
+   }
    const available = all.filter(p => !pickedNames.has(p.Name));
    const isMyTurn = fullOrder[fbPick] === userTeamIndex;
    setAiTeams(newAiTeams);
@@ -2069,6 +2085,20 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  };
 
  // Click a lineup slot
+ // Moving a player between slots only ever changed local state, so the next
+ // snapshot from anyone's pick rebuilt the lineup and undid it. Write the new
+ // slots back so the arrangement is part of the draft, not a local guess.
+ const persistLineupSlots = (lineup) => {
+   if (gameMode !== 'multiplayer' || !lobbyCode || !lobbyData?.picks) return;
+   const updates = {};
+   Object.entries(lobbyData.picks).forEach(([i, p]) => {
+     if (p.teamIndex !== userTeamIndex) return;
+     const slot = lineup.findIndex(x => x && x.Name === p.playerName);
+     if (slot !== -1 && slot !== p.slotIndex) updates[`picks/${i}/slotIndex`] = slot;
+   });
+   if (Object.keys(updates).length) update(ref(db, `lobbies/${lobbyCode}`), updates);
+ };
+
  const handleSlotClick = (slotIndex) => {
  if (!draftLive) return; // draft hasn't started yet
  if (draftTurn !== 0) return;
@@ -2123,6 +2153,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    newLineup[slotIndex] = newLineup[from];
    newLineup[from] = null;
    setMyLineup(newLineup);
+   persistLineupSlots(newLineup);
    setMovingSlot(null);
  };
  if (!canFillLabel(myLineup[from], LINEUP_LABELS[slotIndex])) {
@@ -2141,6 +2172,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    const newLineup = [...myLineup];
    [newLineup[from], newLineup[slotIndex]] = [newLineup[slotIndex], newLineup[from]];
    setMyLineup(newLineup);
+   persistLineupSlots(newLineup);
    setMovingSlot(null);
  };
  // If either player would land out of position, confirm first (still allowed)
