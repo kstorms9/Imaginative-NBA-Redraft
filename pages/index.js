@@ -2651,7 +2651,9 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
        </div>
      </div>
      {/* Who's picked what */}
-     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '1rem' }}>
+     {/* Sits with the grid below rather than at the page edge — the header
+         and tiles are both capped and centred, so this has to be too. */}
+     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', maxWidth: '1080px', margin: '0 auto 1rem', zoom: fitZoom(1120) }}>
        {Object.values(lobbyData.players || {}).map((p, i) => (
          <div key={i} style={{ fontSize: '0.66rem', fontWeight: '800', color: p.teamIndex >= 0 ? '#333' : '#aaa', background: p.teamIndex >= 0 ? '#f0f0f0' : '#fafafa', border: '1px solid #e5e5e5', borderRadius: '20px', padding: '4px 10px', display: 'flex', alignItems: 'center', gap: '5px' }}>
            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: p.teamIndex >= 0 ? '#3ba55c' : '#ccc', flexShrink: 0, display: 'inline-block' }} />
@@ -2720,7 +2722,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
            when a player's status changes from "picking" to their team */}
        <div style={{ display: 'flex', gap: '12px', marginTop: '0.5rem', flexWrap: 'wrap', justifyContent: 'center', maxWidth: '640px' }}>
          {Object.values(lobbyData?.players || {}).map((p, i) => (
-           <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '6px 14px', minWidth: '150px', boxSizing: 'border-box', background: '#fff', borderRadius: '20px', border: '1.5px solid #e8e8e8', fontSize: '0.75rem', fontWeight: '800', color: p.teamIndex >= 0 ? '#111' : '#bbb', transition: 'color 0.2s' }}>
+           <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px', padding: '6px 12px', minWidth: '118px', boxSizing: 'border-box', background: '#fff', borderRadius: '20px', border: '1.5px solid #e8e8e8', fontSize: '0.75rem', fontWeight: '800', color: p.teamIndex >= 0 ? '#111' : '#bbb', transition: 'color 0.2s' }}>
              <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: p.teamIndex >= 0 ? '#3c3' : '#ddd', display: 'inline-block', flexShrink: 0, transition: 'background 0.2s' }} />
              {p.name}{p.teamIndex >= 0 ? ` · ${teamAbbreviations[p.teamIndex]}` : ' · picking…'}
            </div>
