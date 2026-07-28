@@ -2092,7 +2092,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    if (gameMode !== 'multiplayer' || !lobbyCode || !lobbyData?.picks) return;
    const updates = {};
    Object.entries(lobbyData.picks).forEach(([i, p]) => {
-     if (p.teamIndex !== userTeamIndex) return;
+     if (!p || p.teamIndex !== userTeamIndex) return;
      const slot = lineup.findIndex(x => x && x.Name === p.playerName);
      if (slot !== -1 && slot !== p.slotIndex) updates[`picks/${i}/slotIndex`] = slot;
    });
@@ -2111,6 +2111,21 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    // Multiplayer: only write to Firebase — rebuild effect handles local state
    if (gameMode === 'multiplayer' && lobbyCode) {
      const fbPick = lobbyData?.currentPick ?? 0;
+     // Check the slot against the picks themselves, not the on-screen lineup:
+     // two players could otherwise be recorded in one slot. Null-safe because
+     // Firebase returns picks as a sparse array once the keys are numeric.
+     const taken = new Set(
+       Object.values(lobbyData?.picks || {})
+         .filter(pk => pk && pk.teamIndex === userTeamIndex && Number.isInteger(pk.slotIndex))
+         .map(pk => pk.slotIndex)
+     );
+     let slot = slotIndex;
+     if (taken.has(slot)) {
+       const legal = LINEUP_SLOTS.findIndex((sl, idx) => !taken.has(idx) && canFillSlot(player, sl));
+       const anyFree = [0, 1, 2, 3, 4].find(idx => !taken.has(idx));
+       slot = legal !== -1 ? legal : anyFree;
+       if (slot === undefined) return; // roster already full
+     }
      setPendingPlayer(null);
      setDraftTurn(1);
      setPickingPhase(false);
