@@ -2111,14 +2111,11 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    // Multiplayer: only write to Firebase — rebuild effect handles local state
    if (gameMode === 'multiplayer' && lobbyCode) {
      const fbPick = lobbyData?.currentPick ?? 0;
-     // Check the slot against the picks themselves, not the on-screen lineup:
-     // two players could otherwise be recorded in one slot. Null-safe because
-     // Firebase returns picks as a sparse array once the keys are numeric.
-     const taken = new Set(
-       Object.values(lobbyData?.picks || {})
-         .filter(pk => pk && pk.teamIndex === userTeamIndex && Number.isInteger(pk.slotIndex))
-         .map(pk => pk.slotIndex)
-     );
+     // Occupancy comes from the lineup on screen, which already reflects both
+     // the server's picks and any rearranging just done locally. Reading the
+     // server's copy instead meant a slot freed a moment ago still looked
+     // taken, and the pick got moved somewhere the player never chose.
+     const taken = new Set(myLineup.map((pl, idx) => (pl ? idx : -1)).filter(idx => idx !== -1));
      let slot = slotIndex;
      if (taken.has(slot)) {
        const legal = LINEUP_SLOTS.findIndex((sl, idx) => !taken.has(idx) && canFillSlot(player, sl));
