@@ -1198,6 +1198,21 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    setNameChecking(false);
    if (!ok) { setNameError(nameMode === 'login' ? 'Wrong PIN.' : 'That name is taken.'); return; }
    if (nameMode === 'edit') { setNameError(''); setShowNameModal(false); }
+   // Carry the titles across before letting go of the old name. They live under
+   // the name, so a rename used to strand them: the new name started empty and
+   // the old one -- still holding every title -- went back on the shelf for
+   // anyone to claim. Done while both names are still owned here.
+   if (username && !isGuest && usernameKey(username) !== usernameKey(name)) {
+     const oldKey = usernameKey(username);
+     const newKey = usernameKey(name);
+     try {
+       const snap = await get(ref(db, `users/${oldKey}`));
+       if (snap.exists()) {
+         await set(ref(db, `users/${newKey}`), snap.val());
+         await remove(ref(db, `users/${oldKey}`));
+       }
+     } catch { /* keep the old name rather than lose the history */ }
+   }
    if (username && !isGuest && usernameKey(username) !== usernameKey(name)) releaseUsername(username);
    setIsGuest(false);
    setUsername(name);
