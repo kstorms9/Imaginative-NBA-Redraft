@@ -1028,6 +1028,9 @@ export default function Home() {
 
  const getHeadshot = (playerName) => customHeadshots[playerName] || getHeadshotUrl(playerName);
  const [expandedTeam, setExpandedTeam] = useState(null);
+ // Slot-accurate lineups for the other human teams, keyed by team index. The
+ // AI has no arrangement of its own, so it keeps being laid out positionally.
+ const [humanLineups, setHumanLineups] = useState({});
  const [aiTeams, setAiTeams] = useState(() => Array.from({ length: 30 }, () => []));
  const [aiTendencies, setAiTendencies] = useState([]);
  const [userTeamIndex, setUserTeamIndex] = useState(null);
@@ -1066,6 +1069,7 @@ export default function Home() {
  const clearDraftAndSeason = () => {
    // Draft + roster
    setAiTeams(Array.from({ length: 30 }, () => []));
+   setHumanLineups({});
    setAiTendencies([]);
    setMyLineup(Array(5).fill(null));
    setPlayers(allPlayersRef.current.length ? [...allPlayersRef.current] : []);
@@ -1947,6 +1951,25 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    // arrangement you chose — you would drop someone at G/F and watch them move.
    // Only picks with no usable slot (auto-drafted while you were away) get
    // arranged for you, and only into whatever is still free.
+   // Other humans arranged their rosters too — show everyone the same board.
+   const humanSet = new Set(lobbyData?.humanTeams || []);
+   const newHumanLineups = {};
+   for (let i = 0; i < fbPick; i++) {
+     const pick = picks[i];
+     if (!pick || pick.teamIndex === userTeamIndex || !humanSet.has(pick.teamIndex)) continue;
+     const player = all.find(p => p.Name === pick.playerName);
+     if (!player) continue;
+     const line = newHumanLineups[pick.teamIndex] || (newHumanLineups[pick.teamIndex] = Array(5).fill(null));
+     const sl = pick.slotIndex;
+     if (Number.isInteger(sl) && sl >= 0 && sl < 5 && !line[sl]) line[sl] = player;
+     else {
+       let idx = LINEUP_SLOTS.findIndex((slot, k) => !line[k] && canFillSlot(player, slot));
+       if (idx === -1) idx = line.findIndex(x => !x);
+       if (idx !== -1) line[idx] = player;
+     }
+   }
+   setHumanLineups(newHumanLineups);
+
    const newMyLineup = Array(5).fill(null);
    const unplaced = [];
    for (const { player, slotIndex } of myRosterArr) {
@@ -3246,7 +3269,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  // Someone who only dropped keeps theirs, dimmed, with a grey presence dot.
  const humanTeamIndexes = gameMode === 'multiplayer' ? new Set(lobbyPlayerEntries.map(([, p]) => p.teamIndex)) : new Set([userTeamIndex]);
  const isOtherHuman = !isUser && humanTeamIndexes.has(teamIndex);
- const slots = isUser ? myLineup : buildSlots(aiTeams[teamIndex] || []);
+ const slots = isUser ? myLineup : (humanLineups[teamIndex] || buildSlots(aiTeams[teamIndex] || []));
  const teamColor = TEAM_COLORS[abbr] || '#888';
 
  return (
