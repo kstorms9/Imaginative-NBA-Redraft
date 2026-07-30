@@ -3851,7 +3851,10 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    const proj = projections.find(t => t.abbr === abbr);
    const teamIdx = teamAbbreviations.indexOf(abbr);
    const roster = abbr === myAbbr ? myLineup.filter(Boolean) : (aiTeams[teamIdx] || []);
-   const slots = buildSlots(roster);
+   // Honour how a human arranged their own roster. Only the AI teams, which
+   // never chose an arrangement, get laid out positionally here.
+   const slots = abbr === myAbbr ? myLineup
+     : (humanLineups[teamIdx] || buildSlots(roster));
    const bestIdx = slots.reduce((bi, p, i) => p && (!slots[bi] || p.Overall > slots[bi].Overall) ? i : bi, 0);
    const ts = teamSimStats(slots, (pl) => pl === slots[bestIdx] ? 'star' : 'starter');
    return (
