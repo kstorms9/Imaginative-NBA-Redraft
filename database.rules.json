@@ -81,6 +81,7 @@
         // the clock, re-rolling the order, or rewriting who owns which team.
         "status":        { ".write": "auth != null && root.child('lobbies').child($code).child('host').val() === auth.uid", ".validate": "newData.isString() && newData.val().matches(/^(waiting|team_selection|drafting|disbanded)$/)" },
         "simSalt":       { ".write": "auth != null && root.child('lobbies').child($code).child('host').val() === auth.uid", ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 1000000" },
+        "liveStats":     { ".write": "auth != null && root.child('lobbies').child($code).child('host').val() === auth.uid", ".validate": "newData.isString() && newData.val().length <= 60000" },
         "draftStarted":  { ".write": "auth != null && root.child('lobbies').child($code).child('host').val() === auth.uid", ".validate": "newData.isBoolean()" },
         "paused":        { ".write": "auth != null && root.child('lobbies').child($code).child('host').val() === auth.uid", ".validate": "newData.isBoolean()" },
         "playoffPhase":  { ".write": "auth != null && root.child('lobbies').child($code).child('host').val() === auth.uid", ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5" },

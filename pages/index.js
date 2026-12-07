@@ -1,8 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import Papa from 'papaparse';
-import { getPlayerStats } from '../lib/playerStats';
+import { getPlayerStats, setLiveStats, getLiveSnapshot } from '../lib/playerStats';
 import { getHeadshotUrl } from '../lib/playerHeadshots';
-import { getCollegeStats } from '../lib/collegeStats';
 import { db, authReady } from '../lib/firebase';
 import { ref, set, get, onValue, update, remove, onDisconnect, serverTimestamp } from 'firebase/database';
 
@@ -108,12 +107,11 @@ const archetypeStats = (player) => {
 };
 
 // Derive realistic per-game stats — real stats first, archetype fallback.
-// For players with < 20 games played, blend real stats with archetype estimate
-// so tiny sample sizes don't distort cards or win simulation.
-// Manual stat-line overrides. Two uses: (1) projected lines for hyped 2026
-// rookies who have no real NBA stats yet, so their simmed numbers look right;
-// (2) light adjustments to a couple of stars whose real lines make them too
-// dominant in the sim. These are BASE lines — _simStats still adds variance.
+// Live 2026-27 lines are used as-is however few games a player has; only the
+// bundled 2025-26 fallback blends small samples with the archetype estimate.
+// Projected lines for the 2026 rookies. Used only until a rookie has live NBA
+// stats, so a fresh clone or an ESPN outage doesn't leave them on archetype.
+// These are BASE lines — _simStats still adds variance.
 const _statNorm = (n) => (n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\b(jr|sr|ii|iii|iv)\.?\b/g, '').replace(/[^a-z ]/g, ' ').replace(/ +/g, ' ').trim();
 const STAT_OVERRIDES = {
  // Rookies
@@ -125,22 +123,32 @@ const STAT_OVERRIDES = {
  'Yaxel Lendeborg':    { pts: 11.4, reb: 7.6, ast: 2.9, stl: 1.2, blk: 1.1 },
  'Keaton Wagler':      { pts: 10.8, reb: 3.6, ast: 3.1, stl: 1.0, blk: 0.3 },
  'Aday Mara':          { pts: 9.6, reb: 7.8, ast: 1.9, stl: 0.5, blk: 1.9 },
- // Star adjustments — reined in so they don't run away with the sim
- 'Luka Doncic':        { pts: 29.5, reb: 7.7, ast: 8.3, stl: 1.5, blk: 0.5 },
- 'Nikola Jokic':       { pts: 25.5, reb: 11.5, ast: 9.0, stl: 1.3, blk: 0.7 },
 };
 const _statOverrideMap = new Map(Object.entries(STAT_OVERRIDES).map(([k, v]) => [_statNorm(k), v]));
 
+// Stars reined in so they don't run away with the sim. Multipliers on their real
+// line (they used to be fixed 2025-26 lines; these are the same proportions), so
+// the cut follows their live stats instead of freezing last season's numbers.
+const STAR_DAMPEN = {
+ 'Luka Doncic':  { pts: 0.88, reb: 1.00, ast: 1.00, stl: 0.94, blk: 1.00 },
+ 'Nikola Jokic': { pts: 0.92, reb: 0.89, ast: 0.84, stl: 0.93, blk: 0.88 },
+};
+const _starDampenMap = new Map(Object.entries(STAR_DAMPEN).map(([k, v]) => [_statNorm(k), v]));
+
 const deriveStats = (player) => {
  if (!player) return null;
+ const fetched = getPlayerStats(player.Name);
  const rp = _statOverrideMap.get(_statNorm(player.Name));
- if (rp) return rp;
- const real = getPlayerStats(player.Name);
+ if (rp && !fetched?.live) return rp;
+ const damp = _starDampenMap.get(_statNorm(player.Name));
+ const real = fetched && damp
+   ? { ...fetched, ...Object.fromEntries(['pts', 'reb', 'ast', 'stl', 'blk'].map((k) => [k, +(fetched[k] * damp[k]).toFixed(1)])) }
+   : fetched;
  const arch = archetypeStats(player); // OVR + archetype based expectation
  if (!real) return arch;
 
  const games = real.games ?? 82;
- if (games < 20) {
+ if (games < 20 && !real.live) {
  // Small sample: weight real stats by games/20, archetype for the rest
  const w = games / 20; // 0 → all archetype, 1 → all real
  const blend = (r, a) => +((r * w + a * (1 - w)).toFixed(1));
@@ -908,11 +916,30 @@ const TitlesBadge = ({ rings, celebrate, onCelebrated, onOpen }) => {
 
 export default function Home() {
  const [simSalt, setSimSalt] = useState(() => Math.floor(Math.random() * 1_000_000));
+ // Bumped whenever a live stats snapshot is applied, so stat-derived callbacks
+ // and cards recompute. Holds the snapshot's fetchedAt (null = bundled 2025-26).
+ const [statsVersion, setStatsVersion] = useState(null);
+ const applyLiveStats = useCallback((snapshot) => {
+   if (!snapshot?.players) return;
+   setLiveStats(snapshot);
+   setStatsVersion(snapshot.fetchedAt || 'live');
+ }, []);
+ // A multiplayer lobby's snapshot outranks our own fetch, so every client sims
+ // from identical numbers. Set when we join/load a lobby that carries one.
+ const lobbyStatsRef = useRef(null);
+ useEffect(() => {
+   let cancelled = false;
+   fetch('/api/stats')
+     .then((r) => (r.ok ? r.json() : null))
+     .then((snap) => { if (!cancelled && snap && !lobbyStatsRef.current) applyLiveStats(snap); })
+     .catch(() => {}); // keep the bundled 2025-26 lines
+   return () => { cancelled = true; };
+ }, [applyLiveStats]);
  // Component-level wrapper that closes over the current salt
  // eslint-disable-next-line react-hooks/exhaustive-deps
  const simStats = useCallback(
  (player, role = 'starter', context = 'regular') => _simStats(player, role, context, simSalt),
- [simSalt]
+ [simSalt, statsVersion]
  );
  // Usage-aware team stats: there's only one ball. Compute each player's raw
  // simmed line, then if the 5-man core would out-score a realistic team total,
@@ -936,8 +963,21 @@ export default function Home() {
      map.set(p.Name, { ...s, pts: +pts.toFixed(1) });
    });
    return map;
- }, [simSalt]);
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [simSalt, statsVersion]);
  const [players, setPlayers] = useState([]);
+ // The live stats for the draft pool only (not all ~490 players), as a string
+ // for the lobby's `liveStats` field. null when we have no live stats.
+ const lobbyStatsPayload = () => {
+   const snap = getLiveSnapshot();
+   if (!snap) return null;
+   const out = {};
+   for (const p of players) {
+     const s = getPlayerStats(p.Name);
+     if (s?.live) out[p.Name] = [s.pts, s.reb, s.ast, s.stl, s.blk, s.games];
+   }
+   return JSON.stringify({ season: snap.season, fetchedAt: snap.fetchedAt, players: out });
+ };
  const [filteredPlayers, setFilteredPlayers] = useState([]);
  const [categoryFilter, setCategoryFilter] = useState('All');
  const [searchTerm, setSearchTerm] = useState('');
@@ -955,6 +995,16 @@ export default function Home() {
  const [lobbyScreen, setLobbyScreen] = useState(null); // null | 'home' | 'waiting'
  const [lobbyCode, setLobbyCode] = useState(null);
  const [lobbyData, setLobbyData] = useState(null);
+ // Adopt the lobby's stats snapshot when it arrives (or changes), over our own fetch.
+ useEffect(() => {
+   const raw = gameMode === 'multiplayer' ? lobbyData?.liveStats : null;
+   if (!raw || lobbyStatsRef.current === raw) return;
+   try {
+     const snap = JSON.parse(raw);
+     lobbyStatsRef.current = raw;
+     applyLiveStats(snap);
+   } catch { /* malformed: keep our own stats */ }
+ }, [gameMode, lobbyData?.liveStats, applyLiveStats]);
  // Your player id IS your auth uid — that identity is what the rules check, so
  // the two must never diverge.
  const [lobbyPlayerId, setLobbyPlayerId] = useState(null);
@@ -1301,6 +1351,12 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    // to another player so the draft keeps advancing.
    registerDisconnectExit(code, playerId, name);
    await set(ref(db, `lobbies/${code}`), lobby);
+   // Share our stats snapshot so every client sims from the same numbers, even
+   // if their own /api/stats came from a different day's cache. Written on its
+   // own: the rules reject unlisted keys, and a separate write can only fail
+   // itself, never the lobby (clients then fall back to their own fetch).
+   const shared = lobbyStatsPayload();
+   if (shared) update(ref(db, `lobbies/${code}`), { liveStats: shared }).catch(() => {});
  };
 
  const joinLobby = async () => {
@@ -3047,7 +3103,17 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
 
  {/* Player Pool */}
  <div style={{ flex: 1 }}>
- <h2 style={{ marginBottom: '0.4rem', marginTop: 0, color: '#111' }}>Available Players</h2>
+ <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.4rem' }}>
+   <h2 style={{ margin: 0, color: '#111' }}>Available Players</h2>
+   <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#666', background: '#f1f1f1', border: '1px solid #e2e2e2', borderRadius: '999px', padding: '2px 9px', whiteSpace: 'nowrap' }}>
+     {(() => {
+       const d = statsVersion ? new Date(statsVersion) : null;
+       return d && !isNaN(d)
+         ? `2026-27 stats · updated ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+         : '2025-26 stats';
+     })()}
+   </span>
+ </div>
  <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
  <input
  type="text"
@@ -3137,15 +3203,9 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  </div>
  <div style={{ fontSize: '0.7rem', color: '#888', marginBottom: '4px' }}>{player.Archetype}</div>
  {(() => {
- const college = getCollegeStats(player.Name);
- const s = college || deriveStats(player);
+ const s = deriveStats(player);
  return s ? (
  <>
- {college && (
-   <div style={{ fontSize: '0.6rem', color: '#7c5c00', background: '#fff8dc', border: '1px solid #e8d880', borderRadius: '4px', padding: '1px 6px', marginBottom: '4px', display: 'inline-block', fontWeight: '700', letterSpacing: '0.03em' }}>
-     {college.school}
-   </div>
- )}
  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
    <div style={{ display: 'flex', gap: '6px' }}>
      {[['PTS', s.pts], ['REB', s.reb], ['AST', s.ast]].map(([lbl, val]) => (

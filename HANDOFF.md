@@ -32,10 +32,10 @@ pages/index.js          ~4,500 lines. Essentially the whole app.
 pages/_app.js           <title>, viewport, Analytics
 pages/_document.js      meta description, OG/Twitter tags, favicon
 pages/api/headshot.js   server-side proxy for player headshots
+pages/api/stats.js      live 2026-27 per-game stats from ESPN, CDN-cached 24h
 lib/firebase.js         Firebase init + anonymous auth. CONFIG LIVES HERE (see §4)
-lib/playerStats.js      real 2025-26 per-game stats, ~209 players
-lib/playerHeadshots.js  name -> NBA player id, for headshot URLs
-lib/collegeStats.js     college stat lines for rookies
+lib/playerStats.js      live stats store + bundled 2025-26 fallback lines
+lib/playerHeadshots.js  name -> NBA player id (or ESPN id), for headshot URLs
 lib/shareCard.js        html2canvas share image (built, not wired to any button)
 components/ErrorBoundary.js
 database.rules.json     security rules — the real access control
@@ -56,6 +56,21 @@ is a real project, not a tidy-up, because almost everything shares state.
   (`generateTendencies()`, e.g. guard-heavy) plus `TENDENCY_BOOSTS`.
 - You click a player, then click a slot. **The slot you choose is recorded with the
   pick** (`slotIndex`) and is authoritative — see the gotcha in §5.
+
+### Live stats (added Dec 2026)
+
+- `/api/stats` pulls every player's 2026-27 per-game line from ESPN's public
+  `byathlete` feed (`season=2027`). `Cache-Control: s-maxage=86400`, so ESPN is hit
+  about once a day. NBA.com's stats API does not respond to automated requests.
+- The page fetches it on load and calls `setLiveStats()`. Live lines win, except
+  under 5 games played (`MIN_LIVE_GAMES`), where the bundled 2025-26 line is used
+  if one exists. Live lines are NOT blended with the archetype estimate.
+- Multiplayer: the host writes the pool's live lines to `lobbies/<code>/liveStats`
+  (a JSON string) so every client sims from identical numbers. Needs the
+  `liveStats` rule in `database.rules.json` to be published.
+- Luka and Jokic are scaled down by `STAR_DAMPEN` multipliers; the 2026 rookie
+  projections in `STAT_OVERRIDES` apply only until a rookie has live stats.
+- The draft screen shows "2026-27 stats · updated <date>".
 
 ### How the sim works
 
@@ -114,6 +129,8 @@ Firebase Realtime Database, host-authoritative:
 
 ### Half-done / known gaps
 
+- **Player stat sweep — superseded by live stats** (see above); the note below is
+  about the bundled 2025-26 fallback table only.
 - **Player stat sweep — started and dropped.** `lib/playerStats.js` holds real
   2025-26 per-game lines. **40 of ~209 were verified** against live sources (top 25
   scorers + 15 role players) and all 40 matched. The rest are unverified. One error
