@@ -141,9 +141,12 @@ Firebase Realtime Database, host-authoritative:
 - **Never tested end to end:** the rematch / "Run it back" flow; 3–4 player lobbies
   (only ever 2); the season/playoff sync across multiple humans.
 - **`lib/shareCard.js`** is written but not wired to any UI.
-- **Expired lobbies are never deleted.** The rules permit it after 12h but nothing
-  does it. ~136 lobbies have accumulated. Needs a scheduled Cloud Function or a
-  manual purge.
+- **Expired lobbies are never deleted automatically.** All 146 were purged by hand on
+  2026-12-07 (backup in `~/my5nba-db-backups/` on the Mac that did it). Clients can't
+  list `/lobbies`, so automatic cleanup needs a scheduled Cloud Function (Blaze
+  plan) or a server job with admin credentials. Manual purge: download `/lobbies`,
+  build `{code: null}` for every lobby older than 12h, then
+  `firebase database:update /lobbies <file> --force`.
 - **A few unused locals remain** in `pages/index.js` (`lobbyScreen`, `summary`,
   `starUrl`, `starS`, `isHost`, `starUrlOf`, `totalRating`). Harmless. Note that a
   bare ESLint config will also flag `MatchCard`, `Row`, `BCol` and `TitlesBadge` —
@@ -151,9 +154,8 @@ Firebase Realtime Database, host-authoritative:
 
 ### Known bugs / open to-dos
 
-- **Two accounts hold multiple names** (`dgg`/`e`/`shaiiiiiiiiii` are one owner).
-  Renaming used to release the old name without moving titles; that is fixed, but
-  the existing duplicates were not cleaned up.
+- **Duplicate names cleaned up 2026-12-07**: `dgg`, `e`, `shaiiiiiiiiii` and the
+  old-format `shaiiiiiiiii` were deleted (none held titles).
 - **A brief connection blip ejects a player permanently** from a draft. This is by
   design — leaving and dropping are deliberately identical and final — but on a
   phone, locking the screen can trigger it. A "let the same uid rejoin a draft it
@@ -186,11 +188,12 @@ also always asks for a fresh username.
 ```bash
 npx vercel login                     # only if the saved login has expired
 npx vercel --yes --prod              # builds and deploys
-npx vercel alias set <deployment-url> my5nba.vercel.app
 ```
 
-The alias step has been needed every time — the production deploy does not reliably
-move `my5nba.vercel.app` on its own since the project was renamed. **Always verify
+`my5nba.vercel.app` was added as a project domain on 2026-12-07, so production deploys
+should now move it on their own; before that a manual `vercel alias set` was needed
+every time. If it ever lags, run `npx vercel alias set <deployment-url> my5nba.vercel.app`.
+**Always verify
 the live bundle rather than trusting the deploy output:**
 
 ```bash
@@ -305,7 +308,7 @@ must be in **Authentication → Settings → Authorized domains**. If sign-in br
 everywhere at once with "Still connecting", that list is the first thing to check.
 
 **Live data as of this writing:** 13 accounts / 11 distinct people, 3 with titles,
-~136 lobbies all time.
+~146 lobbies all time (purged 2026-12-07).
 
 ---
 
