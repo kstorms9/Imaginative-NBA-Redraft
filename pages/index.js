@@ -1013,6 +1013,11 @@ export default function Home() {
  const [lobbyError, setLobbyError] = useState('');
  const [lobbyCopied, setLobbyCopied] = useState(false);
  const [username, setUsername] = useState('');
+ // The lobby listener subscribes once per lobby, so it reads these through refs.
+ const lobbyPlayerIdRef = useRef(null);
+ lobbyPlayerIdRef.current = lobbyPlayerId;
+ const usernameRef = useRef('');
+ usernameRef.current = username;
  const [showNameModal, setShowNameModal] = useState(false);
  // True only when a name was already saved at load — someone who just picked
  // one this session is not being welcomed *back*.
@@ -1169,16 +1174,46 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    return code;
  };
 
- // A dropped connection is treated exactly like walking out: the server runs
- // this the moment the socket dies, removing the player and recording who went.
- // There is no half-present state to reason about and no way back into a draft
- // in progress — the game is short, so the answer to dropping out is a new one.
- const registerDisconnectExit = (code, playerId, name) => {
-   onDisconnect(ref(db, `lobbies/${code}`)).update({
-     [`players/${playerId}`]: null,
-     [`playerLeft/${playerId}`]: { name, at: serverTimestamp() },
-   });
+ // A dropped connection removes the player the moment the socket dies, exactly
+ // like walking out, so there is still no half-present state: the host's AI
+ // loop drafts for the ownerless team meanwhile. The difference from a real
+ // exit is that the record keeps the team, which is what lets the same browser
+ // take that team back when it reconnects (see rejoinLobby). An explicit Leave
+ // writes no teamIndex, so it can never be undone by a reconnect.
+ // Re-registered whenever the player's team changes; cancel() first so the
+ // queued writes never pile up with stale teams.
+ const registerDisconnectExit = (code, playerId, name, teamIndex = -1) => {
+   const od = onDisconnect(ref(db, `lobbies/${code}`));
+   od.cancel()
+     .then(() => od.update({
+       [`players/${playerId}`]: null,
+       [`playerLeft/${playerId}`]: { name, teamIndex, at: serverTimestamp() },
+     }))
+     .catch(() => {});
  };
+
+ // Put a dropped player back in their lobby. During a draft they reclaim the
+ // team their disconnect recorded (the rules check it matches); before one,
+ // they come back without a team, as if they had just joined.
+ const rejoiningRef = useRef(false);
+ const leavingRef = useRef(false);
+ const rejoinLobby = (code, playerId, name, teamIndex) => {
+   if (rejoiningRef.current) return;
+   rejoiningRef.current = true;
+   registerDisconnectExit(code, playerId, name, teamIndex);
+   update(ref(db, `lobbies/${code}`), {
+     [`players/${playerId}`]: { name, teamIndex, ready: false },
+     [`playerLeft/${playerId}`]: null,
+   })
+     .catch(() => {})
+     .finally(() => { rejoiningRef.current = false; });
+ };
+
+ // The lobby this browser is in, kept across reloads so a closed tab or a
+ // phone that dropped the page can find its way back to a draft in progress.
+ const ACTIVE_LOBBY_KEY = 'my5_active_lobby';
+ const rememberLobby = (code) => { try { localStorage.setItem(ACTIVE_LOBBY_KEY, code); } catch {} };
+ const forgetLobby = () => { try { localStorage.removeItem(ACTIVE_LOBBY_KEY); } catch {} };
 
  // Claims a name for this browser's identity. Resolves to true when the name is
  // now yours, false when someone else already holds it — the database decides,
@@ -1350,6 +1385,8 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    // goes offline like anyone else, and the host-migration effect hands the role
    // to another player so the draft keeps advancing.
    registerDisconnectExit(code, playerId, name);
+   rememberLobby(code);
+   leavingRef.current = false;
    await set(ref(db, `lobbies/${code}`), lobby);
    // Share our stats snapshot so every client sims from the same numbers, even
    // if their own /api/stats came from a different day's cache. Written on its
@@ -1371,6 +1408,8 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    if (Object.keys(data.players || {}).length >= 4) { setLobbyError('Lobby is full (4 max)'); return; }
    const playerId = authUid;
    registerDisconnectExit(code, playerId, name);
+   rememberLobby(code);
+   leavingRef.current = false;
    await update(ref(db, `lobbies/${code}/players`), { [playerId]: { name, teamIndex: -1, ready: false } });
    // Seed local lobby data so the waiting room shows the roster immediately —
    // otherwise it flashes "Connecting…" for a frame until the listener's first snapshot.
@@ -1426,6 +1465,8 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    const pid = lobbyPlayerId;
    const isHost = lobbyData?.host === pid;
    const myName = lobbyData?.players?.[pid]?.name || 'A player';
+   leavingRef.current = true; // the listener may still fire once; never rejoin from it
+   forgetLobby();
    setLobbyCode(null); setLobbyPlayerId(null); setLobbyData(null);
    setLobbyScreen(null); setLobbyError('');
    // Reset all in-game state so the user returns to a clean home screen
@@ -1466,6 +1507,7 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
        // Lobby disbanded (host left, or host clicked Back) — return everyone to
        // the Solo/Multiplayer mode picker, not solo team selection.
        if (data.status === 'disbanded') {
+         forgetLobby();
          setLobbyCode(null); setLobbyPlayerId(null); setLobbyData(null);
          setLobbyScreen(null); setLobbyError('');
          clearDraftAndSeason();
@@ -1474,6 +1516,18 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
          return;
        }
        setLobbyData(data);
+       // Dropped out (a blip, a locked phone) but this page is still here: the
+       // connection is back, so take our place again. Only a disconnect records
+       // a teamIndex, so an explicit Leave never comes back through here.
+       const me = lobbyPlayerIdRef.current;
+       const gone = data.playerLeft?.[me];
+       if (me && !data.players?.[me] && !leavingRef.current) {
+         if (data.status === 'drafting' && gone && typeof gone === 'object' && gone.teamIndex >= 0) {
+           rejoinLobby(lobbyCode, me, gone.name, gone.teamIndex);
+         } else if (data.status === 'waiting' || data.status === 'team_selection') {
+           rejoinLobby(lobbyCode, me, (gone && gone.name) || usernameRef.current || 'Player', -1);
+         }
+       }
        // Detect the transition INTO team selection (fresh draft or rematch) and
        // reset local game state once, so the player drops cleanly into the picker
        // without reverting an in-progress optimistic team pick.
@@ -1542,6 +1596,61 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
  }, [lobbyData, lobbyCode, lobbyPlayerId, gameMode]);
 
 
+
+ // Keep the queued disconnect record pointing at our current team, so a drop
+ // mid-draft remembers which team to hand back.
+ const myLobbyEntry = lobbyData?.players?.[lobbyPlayerId];
+ const myLobbyTeam = myLobbyEntry?.teamIndex;
+ const myLobbyName = myLobbyEntry?.name;
+ useEffect(() => {
+   if (gameMode !== 'multiplayer' || !lobbyCode || !lobbyPlayerId || myLobbyTeam == null || !myLobbyName) return;
+   registerDisconnectExit(lobbyCode, lobbyPlayerId, myLobbyName, myLobbyTeam);
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [gameMode, lobbyCode, lobbyPlayerId, myLobbyTeam, myLobbyName]);
+
+ // After a reload or a reopened tab: if this browser was in a draft that is
+ // still running, offer to go straight back to it.
+ const [rejoinOffer, setRejoinOffer] = useState(null); // { code, teamIndex }
+ useEffect(() => {
+   if (!authUid || gameMode !== null || lobbyCode) return;
+   let code = null;
+   try { code = localStorage.getItem(ACTIVE_LOBBY_KEY); } catch {}
+   if (!code) { setRejoinOffer(null); return; }
+   let cancelled = false;
+   get(ref(db, `lobbies/${code}`)).then((snap) => {
+     if (cancelled) return;
+     const data = snap.exists() ? snap.val() : null;
+     const here = data?.players?.[authUid];
+     const gone = data?.playerLeft?.[authUid];
+     const teamIndex = here ? here.teamIndex : (gone && typeof gone === 'object' ? gone.teamIndex : -1);
+     if (data?.status === 'drafting' && teamIndex >= 0) setRejoinOffer({ code, teamIndex });
+     else { forgetLobby(); setRejoinOffer(null); }
+   }).catch(() => {});
+   return () => { cancelled = true; };
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, [authUid, gameMode, lobbyCode]);
+
+ const resumeLobby = async () => {
+   const offer = rejoinOffer;
+   if (!offer || !authUid) return;
+   setRejoinOffer(null);
+   const snap = await get(ref(db, `lobbies/${offer.code}`)).catch(() => null);
+   const data = snap && snap.exists() ? snap.val() : null;
+   if (!data || data.status !== 'drafting') { forgetLobby(); return; }
+   leavingRef.current = false;
+   prevLobbyStatusRef.current = data.status;
+   setGameMode('multiplayer');
+   setUserTeamIndex(offer.teamIndex);
+   setHistorySaved(false);
+   setLobbyPlayerId(authUid);
+   setLobbyData(data);
+   setLobbyCode(offer.code);
+   // Still listed (the old page's disconnect hasn't landed yet): just re-arm
+   // the exit. Otherwise the lobby listener sees us missing and rejoins.
+   if (data.players?.[authUid]) {
+     registerDisconnectExit(offer.code, authUid, data.players[authUid].name, offer.teamIndex);
+   }
+ };
 
  // "Play Again" — a fresh draft with a new pick order and new sim results.
  const resetGame = () => {
@@ -2627,6 +2736,17 @@ const usernameKey = (name) => name.trim().toLowerCase().replace(/\s+/g, '_');
    </div>
    {username && <div style={{ fontSize: '0.72rem', fontWeight: '700', color: 'rgba(255,255,255,0.75)', letterSpacing: '0.05em' }}>{returningUser ? 'Welcome back, ' : 'Welcome, '}<span style={{ color: '#fff', fontWeight: '900' }}>{username}</span></div>}
    <div style={{ fontSize: '1.8rem', fontWeight: '900', color: '#fff', letterSpacing: '-0.02em', lineHeight: 1.1, textShadow: '0 1px 6px rgba(0,0,0,0.2)' }}>How do you want to play?</div>
+   {rejoinOffer && (
+     <button onClick={resumeLobby} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', width: '100%', maxWidth: '500px', background: '#111', color: '#fff', border: 'none', borderRadius: '14px', padding: '0.95rem 1.25rem', cursor: 'pointer', boxShadow: '0 4px 16px rgba(0,0,0,0.18)', textAlign: 'left' }}>
+       <span>
+         <span style={{ display: 'block', fontSize: '0.95rem', fontWeight: '900', fontFamily: "'Arial Black', Impact, sans-serif" }}>Rejoin your draft</span>
+         <span style={{ display: 'block', fontSize: '0.68rem', fontWeight: '600', color: 'rgba(255,255,255,0.65)', marginTop: '2px' }}>
+           Room {rejoinOffer.code} · {TEAM_NAMES[teamAbbreviations[rejoinOffer.teamIndex]] || 'your team'} · still in progress
+         </span>
+       </span>
+       <span style={{ fontSize: '1.1rem', fontWeight: '900' }}>→</span>
+     </button>
+   )}
    <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: '500px' }}>
      {/* Solo */}
      <div className="mode-card" onClick={() => setGameMode('solo')} style={{ flex: 1, minWidth: '200px', cursor: 'pointer', background: '#fff', border: '2px solid #e8e8e8', borderRadius: '16px', padding: '1.8rem 1.5rem', textAlign: 'left', boxShadow: '0 2px 12px rgba(0,0,0,0.06)', transition: 'border-color 0.15s, box-shadow 0.15s' }}>

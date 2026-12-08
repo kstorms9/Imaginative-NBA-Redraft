@@ -156,11 +156,23 @@ Firebase Realtime Database, host-authoritative:
 
 - **Duplicate names cleaned up 2026-12-07**: `dgg`, `e`, `shaiiiiiiiiii` and the
   old-format `shaiiiiiiiii` were deleted (none held titles).
-- **A brief connection blip ejects a player permanently** from a draft. This is by
-  design — leaving and dropping are deliberately identical and final — but on a
-  phone, locking the screen can trigger it. A "let the same uid rejoin a draft it
-  was already in" feature was built and then reverted at the user's request; see
-  git history if it is wanted again.
+- **Rejoining after a disconnect (added 2026-12-07).** A dropped connection is no
+  longer final. The `onDisconnect` handler removes the player but also writes
+  `playerLeft/<uid> = {name, teamIndex, at}`; an explicit Leave writes nothing with a
+  team, so it stays final. Two ways back:
+  1. *Connection blip, page still open* — the lobby listener sees itself missing
+     from `players` and writes itself back (`rejoinLobby`): into its recorded team
+     mid-draft, or with no team in the waiting room or at team pick.
+  2. *Page reloaded / phone app killed* — the active lobby code is kept in
+     localStorage (`my5_active_lobby`); the mode picker shows a "Rejoin your draft"
+     button while that draft is still running (`resumeLobby`). It takes a second or
+     two to appear, because it reads the lobby first.
+  The rules let a player be added mid-draft only for the team index recorded in
+  their own `playerLeft` entry, which also closes the old gap where anyone holding
+  the code could walk into a running draft. A player who rejoins gets their AI
+  auto-picks from while they were gone. Tested 2026-12-07 with 3–4 tabs: mid-draft
+  drop and return, reload and Rejoin, manual pick after rejoining, rematch, and drop
+  at team pick; the season, MVP, bracket and champion matched on every client.
 - **The host can still cheat.** The host writes AI picks, so the rules must let it
   write any pick. Closing that needs a Cloud Function doing the drafting.
 - **4-player cap is client-side only** — the rules language cannot count children
@@ -178,10 +190,16 @@ npm run dev          # http://localhost:3000
 ```
 
 **Testing multiplayer on one machine:** open a second tab at
-`http://localhost:3000/?newplayer`. That gives the tab a throwaway identity that is
-not persisted, so it counts as a different player. Without it, every tab in a
+`http://localhost:3000/?newplayer`. That gives the tab its own identity, kept in
+session storage (it survives a reload of that tab, which rejoin testing needs, but
+not a new tab), so it counts as a different player. Without it, every tab in a
 browser profile shares one anonymous uid and is the same person. A `?newplayer` tab
 also always asks for a fresh username.
+
+In development only, `window.__my5net.offline()` / `.online()` drops and restores the
+tab's database connection, to test a disconnect without reloading. Editing
+`lib/firebase.js` while test tabs are open makes hot reload leave them with stale
+listeners; reload the tabs afterwards.
 
 ### Deploy the app
 

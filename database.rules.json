@@ -115,7 +115,10 @@
           // becomes a 5th player — they still cannot touch anyone else's data.
           "$pid": {
             ".write": "auth != null && $pid === auth.uid",
-            ".validate": "newData.hasChildren(['name', 'teamIndex'])",
+            // Mid-draft, a new entry is only ever a dropped player coming back,
+            // and only onto the team their disconnect recorded. Joining a draft
+            // already under way is otherwise impossible.
+            ".validate": "newData.hasChildren(['name', 'teamIndex']) && (data.exists() || root.child('lobbies').child($code).child('status').val() !== 'drafting' || root.child('lobbies').child($code).child('playerLeft').child($pid).child('teamIndex').val() === newData.child('teamIndex').val())",
             "name":      { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
             "teamIndex": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() < 30" },
             "ready":     { ".validate": "newData.isBoolean()" },
@@ -161,6 +164,8 @@
             ".validate": "(newData.isString() && newData.val().length > 0 && newData.val().length <= 20) || newData.hasChildren(['name'])",
             "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
             "at":   { ".validate": "newData.isNumber() && newData.val() <= now" },
+            // Set only by a disconnect, never by Leave: the team to hand back.
+            "teamIndex": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() < 30" },
             "$other": { ".validate": false }
           }
         },
